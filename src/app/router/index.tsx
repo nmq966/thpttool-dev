@@ -1,12 +1,14 @@
 import { createHashRouter } from 'react-router'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { Placeholder } from '@/components/shared/Placeholder'
+import { RouteError } from '@/components/shared/RouteError'
 import { DashboardPage } from '@/features/dashboard/components/DashboardPage'
 import { navItems } from './nav'
 
 export const router = createHashRouter([
   {
     element: <AppLayout />,
+    errorElement: <RouteError />,
     children: [
       { path: '/', element: <DashboardPage /> },
       ...navItems.slice(1).map((n) => ({ path: n.path, element: <Placeholder title={n.label} /> })),
