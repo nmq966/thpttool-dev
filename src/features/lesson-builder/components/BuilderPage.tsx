@@ -4,7 +4,7 @@ import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils/cn'
-import { getLesson, insertRow, move, nextPosition, removeRow, updateRow } from '../services/builder'
+import { getLesson, LAYOUTS, insertRow, move, nextPosition, removeRow, updateRow } from '../services/builder'
 import { useSavers } from '../utils/useSavers'
 import { BlockEditor } from './BlockEditor'
 import { Controls } from './Controls'
@@ -59,6 +59,7 @@ function BuilderPage({ id }: { id: string }) {
         <Link to="/lessons" className="text-sm text-brand underline">← Bài giảng</Link>
         <h1 className="mr-auto text-xl font-semibold">Bài {lesson.data.number}. {lesson.data.title}</h1>
         <span role="status" className="text-sm text-muted">{label}</span>
+        <Link to={`/lessons/${id}/preview`} className="text-sm text-brand underline">Xem trước</Link>
         <Button onClick={() => void store.flush()} disabled={!dirty}>Lưu ngay</Button>
       </div>
       {action.isError && <p role="alert" className="text-sm">⚠ {action.error.message}</p>}
@@ -98,6 +99,12 @@ function BuilderPage({ id }: { id: string }) {
         <Card className="min-w-0 space-y-4">
           {!slide ? <p className="text-muted">Thêm section rồi thêm slide để bắt đầu soạn.</p> : (
             <>
+              <label className="block text-sm">Bố cục{' '}
+                <select className="min-h-10 rounded-lg border border-line bg-bg px-3" value={slide.layout} disabled={busy}
+                  onChange={(e) => { const layout = e.target.value; run(() => updateRow('lesson_slides', slide.id, { layout })) }}>
+                  {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
+                </select>
+              </label>
               {slide.lesson_blocks.length === 0 && <p className="text-muted">Slide này chưa có nội dung.</p>}
               {slide.lesson_blocks.map((b, i) => (
                 <div key={b.id}>

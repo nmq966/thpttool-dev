@@ -19,6 +19,7 @@ export const listTopics = async (grade: number) =>
     .eq('grade', grade).order('position').order('created_at')
     .order('number', { referencedTable: 'lessons' })) as Topic[]
 
+export const duplicateLesson = async (id: string) => { check(await supabase!.rpc('duplicate_lesson', { source_id: id })) }
 export const createRow = async (table: Table, row: object) => { check(await supabase!.from(table).insert(row)) }
 export const renameRow = async (table: Table, id: string, title: string) => {
   check(await supabase!.from(table).update({ title }).eq('id', id).select('id').single())

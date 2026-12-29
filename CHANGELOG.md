@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 – Đợt 2c: nhân bản, xem trước, bố cục
+- Migration 202612290002: hàm duplicate_lesson (SECURITY INVOKER).
+- Trang xem trước; bố cục một cột, hai cột, canh giữa.
+
 ## 0.2.1 – Đợt 2b: Lesson Builder
 - Section, slide, block văn bản và code; sắp xếp lên/xuống.
 - Auto-save, Lưu ngay, phát hiện xung đột. Không đổi schema.

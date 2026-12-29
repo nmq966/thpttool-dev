@@ -27,6 +27,7 @@ beforeAll(async () => {
     insert into auth.users values ('${TEACHER}'), ('${OTHER}');`)
   await db.exec(sql('migrations/202612290001_lessons.sql'))
   await db.exec(`insert into private.teacher values ('${TEACHER}')`)
+  await db.exec(sql('migrations/202612290002_duplicate_lesson.sql'))
   await db.exec(sql('seed_sample.sql'))
 }, 30_000)
 
@@ -65,5 +66,27 @@ describe('quyền truy cập', () => {
     await db.exec(sql('cleanup_sample.sql'))
     expect((await db.query('select title from public.curriculum_topics')).rows).toEqual([{ title: 'dùng' }])
     expect((await db.query('select * from public.textbook_series where is_sample')).rows).toHaveLength(1)
+  })
+})
+
+describe('nhân bản bài giảng', () => {
+  it('bản sao độc lập, người khác không gọi được', async () => {
+    const id = async (q: string) => ((await db.query(q)).rows[0] as { id: string }).id
+    const lesson = await id("select id from public.lessons limit 1")
+    const section = await id(`insert into public.lesson_sections (lesson_id) values ('${lesson}') returning id`)
+    const slide = await id(`insert into public.lesson_slides (section_id, layout) values ('${section}', 'columns') returning id`)
+    await db.exec(`insert into public.lesson_blocks (slide_id, type, content) values ('${slide}', 'text', '{"text":"gốc"}')`)
+    const call = `select public.duplicate_lesson('${lesson}') as id`
+
+    await expect(as('anon', {}, call)).rejects.toThrow('permission denied')
+    await expect(as('authenticated', { sub: OTHER }, call)).rejects.toThrow('Không tìm thấy')
+    const copy = ((await teacher(call)).rows[0] as { id: string }).id
+    await teacher(`update public.lesson_blocks b set content = '{"text":"sửa"}' from public.lesson_slides sl, public.lesson_sections s
+      where b.slide_id = sl.id and sl.section_id = s.id and s.lesson_id = '${copy}'`)
+
+    const { rows } = await db.query(`select s.lesson_id, sl.layout, b.content->>'text' as text from public.lesson_blocks b
+      join public.lesson_slides sl on sl.id = b.slide_id join public.lesson_sections s on s.id = sl.section_id`)
+    expect(rows).toContainEqual({ lesson_id: lesson, layout: 'columns', text: 'gốc' })
+    expect(rows).toContainEqual({ lesson_id: copy, layout: 'columns', text: 'sửa' })
   })
 })
