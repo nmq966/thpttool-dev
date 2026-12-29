@@ -1,6 +1,7 @@
 import { Menu, PanelLeft, X } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { SignOutButton } from '@/features/auth/components/SignOutButton'
 import { navItems } from '@/app/router/nav'
 import { cn } from '@/lib/utils/cn'
 import { useSidebar } from '@/stores/sidebar'
@@ -26,6 +27,7 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
+        <SignOutButton collapsed={collapsed} />
       </aside>
       <main className="min-w-0 flex-1 p-5 md:p-8">
         <button className="mb-4 p-2 md:hidden" onClick={() => setOpen(true)} aria-label="Mở menu"><Menu /></button>

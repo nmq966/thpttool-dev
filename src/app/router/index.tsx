@@ -2,17 +2,23 @@ import { createHashRouter } from 'react-router'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { Placeholder } from '@/components/shared/Placeholder'
 import { RouteError } from '@/components/shared/RouteError'
+import { RequireAuth } from '@/features/auth/components/RequireAuth'
 import { DashboardPage } from '@/features/dashboard/components/DashboardPage'
 import { navItems } from './nav'
 
 export const router = createHashRouter([
   {
-    element: <AppLayout />,
+    element: <RequireAuth />,
     errorElement: <RouteError />,
     children: [
-      { path: '/', element: <DashboardPage /> },
-      ...navItems.slice(1).map((n) => ({ path: n.path, element: <Placeholder title={n.label} /> })),
-      { path: '*', element: <Placeholder title="Không tìm thấy trang" /> },
+      {
+        element: <AppLayout />,
+        children: [
+          { path: '/', element: <DashboardPage /> },
+          ...navItems.slice(1).map((n) => ({ path: n.path, element: <Placeholder title={n.label} /> })),
+          { path: '*', element: <Placeholder title="Không tìm thấy trang" /> },
+        ],
+      },
     ],
   },
 ])

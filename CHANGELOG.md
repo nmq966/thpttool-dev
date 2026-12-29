@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 – Đăng nhập giáo viên
+- Thay đổi phạm vi đã duyệt: đưa Supabase Auth (email, mật khẩu) vào V0.1.
+- Một tài khoản tạo thủ công; tắt tự đăng ký. Chưa có bảng nên chưa có RLS.
+
 ## 0.1.0 – Giai đoạn 1: nền tảng app (28/12/2026)
 - App shell, sidebar, 8 mục điều hướng, design tokens.
 - Dashboard với empty state và kiểm tra kết nối Supabase.
