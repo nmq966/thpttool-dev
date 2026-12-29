@@ -17,7 +17,7 @@ export function BuilderRoute() {
 function BuilderPage({ id }: { id: string }) {
   const client = useQueryClient()
   const key = ['lesson-builder', id]
-  const lesson = useQuery({ queryKey: key, queryFn: () => getLesson(id), gcTime: 0 })
+  const lesson = useQuery({ queryKey: key, queryFn: () => getLesson(id), gcTime: 0, refetchOnWindowFocus: 'always' })
   const action = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
   const store = useSavers()
   const [slideId, setSlideId] = useState<string>()
