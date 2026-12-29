@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 – Đợt 4a: Media Library
+- Migration 202612290003: media_folders, media_assets, bucket private "media".
+- Tải lên, tìm, lọc, thư mục, xem trước, đổi tên, chuyển, xóa.
+
 ## 0.3.0 – Giai đoạn 3: Presentation Mode
 - Khung 16:9, chữ tự co; phím ← → Space PageUp/Down Home End F M T; click để qua slide.
 - Thanh công cụ ẩn/hiện, mục lục, tiến độ, toàn màn hình. Ẩn thông báo cập nhật khi đang chiếu.

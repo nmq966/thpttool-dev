@@ -28,6 +28,14 @@ beforeAll(async () => {
   await db.exec(sql('migrations/202612290001_lessons.sql'))
   await db.exec(`insert into private.teacher values ('${TEACHER}')`)
   await db.exec(sql('migrations/202612290002_duplicate_lesson.sql'))
+  await db.exec(`
+    create schema storage;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated;
+    grant all on storage.objects to anon, authenticated;`)
+  await db.exec(sql('migrations/202612290003_media.sql'))
   await db.exec(sql('seed_sample.sql'))
 }, 30_000)
 
@@ -88,5 +96,29 @@ describe('nhân bản bài giảng', () => {
       join public.lesson_slides sl on sl.id = b.slide_id join public.lesson_sections s on s.id = sl.section_id`)
     expect(rows).toContainEqual({ lesson_id: lesson, layout: 'columns', text: 'gốc' })
     expect(rows).toContainEqual({ lesson_id: copy, layout: 'columns', text: 'sửa' })
+  })
+})
+
+describe('thư viện tài nguyên', () => {
+  const upload = "insert into storage.objects values ('media', 'a.png')"
+
+  it('chỉ giáo viên đọc, ghi file trong bucket private', async () => {
+    await teacher(upload)
+    expect((await teacher('select * from storage.objects')).rows).toHaveLength(1)
+    for (const role of ['anon', 'authenticated'] as const) {
+      const claims = role === 'anon' ? {} : { sub: OTHER }
+      expect((await as(role, claims, 'select * from storage.objects')).rows).toHaveLength(0)
+      await expect(as(role, claims, upload)).rejects.toThrow('row-level security')
+    }
+    await expect(as('anon', {}, 'select * from public.media_assets')).rejects.toThrow('permission denied')
+    expect((await db.query("select public from storage.buckets where id = 'media'")).rows).toEqual([{ public: false }])
+  })
+
+  it('xóa thư mục không làm mất tài nguyên', async () => {
+    await teacher("insert into public.media_folders (name) values ('F')")
+    await teacher(`insert into public.media_assets (folder_id, name, storage_path, mime_type, size_bytes)
+      select id, 'a', 'a.png', 'image/png', 10 from public.media_folders`)
+    await teacher('delete from public.media_folders')
+    expect((await db.query('select folder_id from public.media_assets')).rows).toEqual([{ folder_id: null }])
   })
 })
