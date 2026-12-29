@@ -1,0 +1,53 @@
+import { supabase } from '@/lib/supabase/client'
+import { ConflictError, type Snapshot } from '../utils/saver'
+
+export interface Block { id: string; type: 'text' | 'code'; content: { text?: string }; position: number; updated_at: string }
+export interface Slide { id: string; position: number; lesson_blocks: Block[] }
+export interface Section { id: string; title: string; position: number; lesson_slides: Slide[] }
+export interface LessonTree { title: string; number: number; lesson_sections: Section[] }
+export type Table = 'lesson_sections' | 'lesson_slides' | 'lesson_blocks'
+
+function check<T>({ data, error }: { data: T; error: { message: string } | null }) {
+  if (error) throw new Error(error.message)
+  return data
+}
+const sort = <T extends { position: number }>(list: T[]) => list.sort((a, b) => a.position - b.position)
+
+export async function getLesson(id: string) {
+  const lesson = check(await supabase!.from('lessons')
+    .select('title, number, lesson_sections(id, title, position, lesson_slides(id, position, lesson_blocks(id, type, content, position, updated_at)))')
+    .eq('id', id).single()) as unknown as LessonTree
+  sort(lesson.lesson_sections).forEach((s) => sort(s.lesson_slides).forEach((sl) => sort(sl.lesson_blocks)))
+  return lesson
+}
+
+export async function writeBlock(id: string, text: string, base: Snapshot): Promise<string> {
+  const update = async (version: string) =>
+    check(await supabase!.from('lesson_blocks').update({ content: { text } }).eq('id', id).eq('updated_at', version).select('updated_at'))?.[0]?.updated_at as string | undefined
+  const saved = await update(base.version)
+  if (saved) return saved
+  // updated_at cũng đổi khi sắp xếp: chỉ là xung đột nếu nội dung trên server đã khác
+  const now = check(await supabase!.from('lesson_blocks').select('content, updated_at').eq('id', id).single())!
+  if ((now.content as Block['content']).text === base.text) {
+    const retried = await update(now.updated_at as string)
+    if (retried) return retried
+  }
+  throw new ConflictError()
+}
+
+export const insertRow = async (table: Table, row: object) =>
+  (check(await supabase!.from(table).insert(row).select('id').single()) as { id: string }).id
+export const updateRow = async (table: Table, id: string, row: object) => {
+  check(await supabase!.from(table).update(row).eq('id', id).select('id').single())
+}
+export const removeRow = async (table: Table, id: string) => {
+  check(await supabase!.from(table).delete().eq('id', id).select('id').single())
+}
+/** Đổi chỗ với phần tử liền kề rồi đánh lại position */
+export async function move(table: Table, list: { id: string; position: number }[], index: number, step: -1 | 1) {
+  const next = [...list]
+  ;[next[index], next[index + step]] = [next[index + step], next[index]]
+  for (const [position, item] of next.entries())
+    if (item.position !== position) await updateRow(table, item.id, { position })
+}
+export const nextPosition = (list: { position: number }[]) => Math.max(-1, ...list.map((i) => i.position)) + 1

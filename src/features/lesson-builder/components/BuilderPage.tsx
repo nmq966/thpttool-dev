@@ -1,0 +1,126 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { Link, useBlocker, useParams } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils/cn'
+import { getLesson, insertRow, move, nextPosition, removeRow, updateRow } from '../services/builder'
+import { useSavers } from '../utils/useSavers'
+import { BlockEditor } from './BlockEditor'
+import { Controls } from './Controls'
+
+export function BuilderRoute() {
+  const { lessonId } = useParams()
+  return <BuilderPage key={lessonId} id={lessonId!} />
+}
+
+function BuilderPage({ id }: { id: string }) {
+  const client = useQueryClient()
+  const key = ['lesson-builder', id]
+  const lesson = useQuery({ queryKey: key, queryFn: () => getLesson(id), gcTime: 0 })
+  const action = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
+  const store = useSavers()
+  const [slideId, setSlideId] = useState<string>()
+
+  const states = store.all().map((s) => s.status)
+  const dirty = states.some((s) => s !== 'saved')
+  const label = states.includes('conflict') ? 'Lỗi lưu: xung đột' : states.includes('error') ? 'Lỗi lưu' : dirty ? 'Đang lưu…' : 'Đã lưu'
+
+  const blocker = useBlocker(dirty)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    void store.flush().then(() => {
+      if (store.all().every((s) => s.status === 'saved') || window.confirm('Còn nội dung chưa lưu được. Vẫn rời trang?')) blocker.proceed()
+      else blocker.reset()
+    })
+  }, [blocker, store])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  if (!lesson.data) return lesson.isError ? (
+    <Card role="alert"><p className="mb-3">⚠ Không tải được bài: {lesson.error.message}</p><Button onClick={() => void lesson.refetch()}>Thử lại</Button></Card>
+  ) : <p className="text-muted">Đang tải…</p>
+
+  const sections = lesson.data.lesson_sections
+  const slides = sections.flatMap((s) => s.lesson_slides)
+  const slide = slides.find((s) => s.id === slideId) ?? slides[0]
+  const busy = action.isPending
+  const run = action.mutate
+  const addSlide = (sectionId: string, position: number) =>
+    run(async () => setSlideId(await insertRow('lesson_slides', { section_id: sectionId, position })))
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Link to="/lessons" className="text-sm text-brand underline">← Bài giảng</Link>
+        <h1 className="mr-auto text-xl font-semibold">Bài {lesson.data.number}. {lesson.data.title}</h1>
+        <span role="status" className="text-sm text-muted">{label}</span>
+        <Button onClick={() => void store.flush()} disabled={!dirty}>Lưu ngay</Button>
+      </div>
+      {action.isError && <p role="alert" className="text-sm">⚠ {action.error.message}</p>}
+      <div className="grid items-start gap-4 lg:grid-cols-[18rem_1fr]">
+        <Card className="space-y-4 p-3">
+          {sections.map((sec, i) => (
+            <div key={sec.id}>
+              <div className="flex gap-1">
+                <input className="min-w-0 flex-1 rounded border border-line bg-bg px-2 text-sm font-semibold" aria-label="Tên section"
+                  key={sec.title} defaultValue={sec.title}
+                  onBlur={(e) => e.target.value !== sec.title && run(() => updateRow('lesson_sections', sec.id, { title: e.target.value }))} />
+                <Controls name={`section ${sec.title}`} index={i} count={sections.length} busy={busy}
+                  onMove={(step) => run(() => move('lesson_sections', sections, i, step))}
+                  onDelete={() => run(async () => {
+                    await removeRow('lesson_sections', sec.id)
+                    sec.lesson_slides.flatMap((s) => s.lesson_blocks).forEach((b) => store.drop(b.id))
+                  })} />
+              </div>
+              {sec.lesson_slides.map((s, j) => (
+                <div key={s.id} className="mt-1 flex items-center pl-3">
+                  <button type="button" aria-current={s.id === slide?.id} onClick={() => setSlideId(s.id)}
+                    className={cn('min-h-8 flex-1 rounded px-2 text-left text-sm', s.id === slide?.id && 'bg-brand-soft font-semibold')}>Slide {j + 1}</button>
+                  <Controls name={`slide ${j + 1}`} index={j} count={sec.lesson_slides.length} busy={busy}
+                    onMove={(step) => run(() => move('lesson_slides', sec.lesson_slides, j, step))}
+                    onDelete={() => run(async () => {
+                      await removeRow('lesson_slides', s.id)
+                      s.lesson_blocks.forEach((b) => store.drop(b.id))
+                    })} />
+                </div>
+              ))}
+              <button type="button" className="mt-1 pl-5 text-sm text-brand underline" disabled={busy}
+                onClick={() => addSlide(sec.id, nextPosition(sec.lesson_slides))}>+ Slide</button>
+            </div>
+          ))}
+          <Button disabled={busy} onClick={() => run(() => insertRow('lesson_sections', { lesson_id: id, title: 'Phần mới', position: nextPosition(sections) }))}>+ Section</Button>
+        </Card>
+        <Card className="min-w-0 space-y-4">
+          {!slide ? <p className="text-muted">Thêm section rồi thêm slide để bắt đầu soạn.</p> : (
+            <>
+              {slide.lesson_blocks.length === 0 && <p className="text-muted">Slide này chưa có nội dung.</p>}
+              {slide.lesson_blocks.map((b, i) => (
+                <div key={b.id}>
+                  <div className="mb-1 flex items-center justify-between text-sm text-muted">
+                    <span>{b.type === 'code' ? 'Code' : 'Văn bản'}</span>
+                    <Controls name={`block ${i + 1}`} index={i} count={slide.lesson_blocks.length} busy={busy}
+                      onMove={(step) => run(() => move('lesson_blocks', slide.lesson_blocks, i, step))}
+                      onDelete={() => run(async () => { await removeRow('lesson_blocks', b.id); store.drop(b.id) })} />
+                  </div>
+                  <BlockEditor block={b} store={store} />
+                </div>
+              ))}
+              <div className="flex gap-2">
+                {(['text', 'code'] as const).map((type) => (
+                  <Button key={type} disabled={busy} onClick={() => run(() => insertRow('lesson_blocks', { slide_id: slide.id, type, content: { text: '' }, position: nextPosition(slide.lesson_blocks) }))}>
+                    + {type === 'code' ? 'Code' : 'Văn bản'}
+                  </Button>
+                ))}
+              </div>
+            </>
+          )}
+        </Card>
+      </div>
+    </div>
+  )
+}

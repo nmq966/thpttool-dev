@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useSeries, useTopics } from '../hooks/useLessons'
@@ -39,7 +40,7 @@ export function LessonsPage() {
               </div>
               <p className="text-sm text-muted">{ORIENTATION[t.orientation]}{t.is_sample && ' · Mẫu'}</p>
               <ul className="mt-2">
-                {t.lessons.map((l) => <li key={l.id}><Row table="lessons" id={l.id} title={l.title} label={`Bài ${l.number}. ${l.title}`} /></li>)}
+                {t.lessons.map((l) => <li key={l.id}><Row table="lessons" id={l.id} title={l.title} label={<Link to={`/lessons/${l.id}`} className="underline">Bài {l.number}. {l.title}</Link>} /></li>)}
               </ul>
               {t.lessons.length === 0 && <p className="text-sm text-muted">Chưa có bài.</p>}
               <AddForm table="lessons" label="Thêm bài" toRow={(d) => ({ topic_id: t.id, number: Number(d.get('number')), title: String(d.get('title')).trim() })}>

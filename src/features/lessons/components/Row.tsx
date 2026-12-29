@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useLessonMutation } from '../hooks/useLessons'
 import { deleteRow, renameRow, type Table } from '../services/lessons'
 
 export const field = 'min-h-10 rounded-lg border border-line bg-bg px-3 text-sm'
 
-export function Row({ table, id, title, label }: { table: Table; id: string; title: string; label: string }) {
+export function Row({ table, id, title, label }: { table: Table; id: string; title: string; label: ReactNode }) {
   const [draft, setDraft] = useState<string | null>(null)
   const action = useLessonMutation()
   return (

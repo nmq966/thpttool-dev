@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 – Đợt 2b: Lesson Builder
+- Section, slide, block văn bản và code; sắp xếp lên/xuống.
+- Auto-save, Lưu ngay, phát hiện xung đột. Không đổi schema.
+
 ## 0.2.0 – Đợt 2a: chủ đề và bài giảng
 - 6 bảng, RLS qua private.teacher + private.is_teacher(); không có owner_id (mô hình một giáo viên).
 - Cột is_sample chỉ đặt được bằng SQL; script nạp và dọn dữ liệu mẫu.
