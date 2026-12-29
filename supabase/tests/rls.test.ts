@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { contrast, resolveTheme } from '../../src/features/themes/utils/theme'
 
 const sql = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const TEACHER = '00000000-0000-0000-0000-000000000001'
@@ -36,6 +37,9 @@ beforeAll(async () => {
     grant usage on schema storage to anon, authenticated;
     grant all on storage.objects to anon, authenticated;`)
   await db.exec(sql('migrations/202612290003_media.sql'))
+  await db.exec(sql('migrations/202612290004_themes.sql'))
+  await db.exec(sql('seed_themes.sql'))
+  await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_sample.sql'))
 }, 30_000)
 
@@ -120,5 +124,25 @@ describe('thư viện tài nguyên', () => {
       select id, 'a', 'a.png', 'image/png', 10 from public.media_folders`)
     await teacher('delete from public.media_folders')
     expect((await db.query('select folder_id from public.media_assets')).rows).toEqual([{ folder_id: null }])
+  })
+})
+
+describe('theme', () => {
+  it('theme dựng sẵn: không trùng, đủ tương phản, không sửa xóa được', async () => {
+    const { rows } = await db.query<{ id: string; tokens: unknown }>('select id, tokens from public.themes')
+    expect(rows).toHaveLength(6)
+    for (const t of rows) expect(contrast(resolveTheme([{ theme_id: t.id, theme_overrides: {} }], rows))).toBeGreaterThanOrEqual(4.5)
+    expect((await teacher("update public.themes set name = 'x'")).affectedRows).toBe(0)
+    expect((await teacher('delete from public.themes')).affectedRows).toBe(0)
+    await expect(teacher("insert into public.themes (name, tokens, is_builtin) values ('x', '{}', true)")).rejects.toThrow('permission denied')
+    await expect(as('anon', {}, 'select * from public.themes')).rejects.toThrow('permission denied')
+  })
+
+  it('nhân bản giữ theme và tùy chỉnh', async () => {
+    await db.exec(`update public.lessons set theme_id = (select id from public.themes limit 1), theme_overrides = '{"frame":{"radius":2}}' where duplicated_from_id is null`)
+    const source = ((await db.query('select id from public.lessons where duplicated_from_id is null limit 1')).rows[0] as { id: string }).id
+    const copy = ((await teacher(`select public.duplicate_lesson('${source}') as id`)).rows[0] as { id: string }).id
+    const { rows } = await db.query(`select distinct theme_id, theme_overrides from public.lessons where id in ('${source}', '${copy}')`)
+    expect(rows).toHaveLength(1)
   })
 })

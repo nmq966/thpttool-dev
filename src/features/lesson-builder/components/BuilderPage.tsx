@@ -6,6 +6,10 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils/cn'
 import { getLesson, LAYOUTS, insertRow, move, nextPosition, removeRow, updateRow } from '../services/builder'
 import { useSavers } from '../utils/useSavers'
+import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
+import { ThemePanel } from '@/features/themes/components/ThemePanel'
+import { useThemes } from '@/features/themes/useThemes'
+import { resolveTheme } from '@/features/themes/utils/theme'
 import { BlockEditor } from './BlockEditor'
 import { Controls } from './Controls'
 
@@ -19,6 +23,7 @@ function BuilderPage({ id }: { id: string }) {
   const key = ['lesson-builder', id]
   const lesson = useQuery({ queryKey: key, queryFn: () => getLesson(id), gcTime: 0, refetchOnWindowFocus: 'always' })
   const action = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
+  const themes = useThemes()
   const store = useSavers()
   const [slideId, setSlideId] = useState<string>()
 
@@ -48,6 +53,7 @@ function BuilderPage({ id }: { id: string }) {
   const sections = lesson.data.lesson_sections
   const slides = sections.flatMap((s) => s.lesson_slides)
   const slide = slides.find((s) => s.id === slideId) ?? slides[0]
+  const section = sections.find((s) => s.lesson_slides.some((sl) => sl.id === slide?.id))
   const busy = action.isPending
   const run = action.mutate
   const addSlide = (sectionId: string, position: number) =>
@@ -97,6 +103,16 @@ function BuilderPage({ id }: { id: string }) {
           ))}
           <Button disabled={busy} onClick={() => run(() => insertRow('lesson_sections', { lesson_id: id, title: 'Phần mới', position: nextPosition(sections) }))}>+ Section</Button>
         </Card>
+        <div className="min-w-0 space-y-4">
+        {slide && section && (
+          <>
+            <SlideRenderer className="w-full overflow-hidden rounded-xl" layout={slide.layout}
+              theme={resolveTheme([lesson.data, section, slide], themes.data ?? [])}
+              blocks={slide.lesson_blocks.map((b) => ({ ...b, content: { text: store.get(b).text } }))} />
+            {themes.isError ? <p role="alert" className="text-sm">⚠ Không tải được theme: {themes.error.message}</p>
+              : themes.data && <ThemePanel lessonId={id} lesson={lesson.data} section={section} slide={slide} themes={themes.data} busy={busy} run={run} />}
+          </>
+        )}
         <Card className="min-w-0 space-y-4">
           {!slide ? <p className="text-muted">Thêm section rồi thêm slide để bắt đầu soạn.</p> : (
             <>
@@ -128,6 +144,7 @@ function BuilderPage({ id }: { id: string }) {
             </>
           )}
         </Card>
+        </div>
       </div>
     </div>
   )

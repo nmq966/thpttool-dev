@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 – Theme T1
+- Migration 202612290004: bảng themes, cột theme ở bài/section/slide, frame ở block, cập nhật duplicate_lesson.
+- resolveTheme, SlideRenderer dùng chung, 6 theme dựng sẵn, áp dụng và Reset 3 cấp.
+
 ## 0.4.0 – Đợt 4a: Media Library
 - Migration 202612290003: media_folders, media_assets, bucket private "media".
 - Tải lên, tìm, lọc, thư mục, xem trước, đổi tên, chuyển, xóa.

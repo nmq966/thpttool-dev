@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { getLesson } from '@/features/lesson-builder/services/builder'
 import { cn } from '@/lib/utils/cn'
 import { keyToAction, step, type Action } from '../utils/keys'
-import { Stage } from './Stage'
+import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
+import { useThemes } from '@/features/themes/useThemes'
+import { backgroundCss, resolveTheme } from '@/features/themes/utils/theme'
 
 const btn = 'grid size-11 place-items-center rounded-lg hover:bg-brand-soft disabled:opacity-30'
 
@@ -15,12 +17,13 @@ export function PresentPage() {
   const [params] = useSearchParams()
   // Dữ liệu đứng yên trong lúc chiếu, không tải lại khi đổi cửa sổ
   const lesson = useQuery({ queryKey: ['presentation', id], queryFn: () => getLesson(id), gcTime: 0, staleTime: Infinity, refetchOnReconnect: false })
+  const themes = useThemes()
   const [index, setIndex] = useState<number>()
   const [toolbar, setToolbar] = useState(true)
   const [outline, setOutline] = useState(false)
   const [notice, setNotice] = useState('')
 
-  const slides = lesson.data?.lesson_sections.flatMap((s) => s.lesson_slides.map((slide) => ({ ...slide, section: s.title }))) ?? []
+  const slides = lesson.data?.lesson_sections.flatMap((s) => s.lesson_slides.map((slide) => ({ ...slide, section: s.title, parent: s }))) ?? []
   const count = slides.length
   const start = Math.max(0, slides.findIndex((s) => s.id === params.get('slide')))
   const current = Math.min(index ?? start, Math.max(0, count - 1))
@@ -58,17 +61,20 @@ export function PresentPage() {
 
   const exit = <Link to={`/lessons/${id}`} className={btn} aria-label="Thoát trình chiếu" title="Thoát"><X /></Link>
 
-  if (!slide) return (
+  if (!slide || themes.isPending) return (
     <main className="grid min-h-dvh place-content-center gap-4 p-8 text-center">
-      <p role={lesson.isError ? 'alert' : undefined}>{lesson.isError ? `⚠ Không tải được bài: ${lesson.error.message}` : lesson.data ? 'Bài chưa có slide nào.' : 'Đang tải…'}</p>
+      <p role={lesson.isError ? 'alert' : undefined}>{lesson.isError ? `⚠ Không tải được bài: ${lesson.error.message}` : lesson.data && !slide ? 'Bài chưa có slide nào.' : 'Đang tải…'}</p>
       {lesson.isError && <Button onClick={() => void lesson.refetch()}>Thử lại</Button>}
       <Link to={`/lessons/${id}`} className="text-brand underline">Về trang soạn bài</Link>
     </main>
   )
 
+  const theme = resolveTheme([lesson.data!, slide.parent, slide], themes.data ?? [])
+
   return (
-    <main className="fixed inset-0 grid place-items-center overflow-hidden bg-bg">
-      <Stage key={slide.id} slide={slide} onAdvance={() => act('next')} />
+    <main style={{ background: backgroundCss(theme) }} className="fixed inset-0 grid place-items-center overflow-hidden bg-bg">
+      <SlideRenderer key={slide.id} bare theme={theme} layout={slide.layout} blocks={slide.lesson_blocks}
+        className="w-[min(100vw,calc(100dvh*16/9))]" onClick={() => !window.getSelection()?.toString() && act('next')} />
       <div className="fixed inset-x-0 top-0 h-1.5 bg-line" role="progressbar" aria-label="Tiến độ" aria-valuemin={1} aria-valuemax={count} aria-valuenow={current + 1}>
         <div className="h-full bg-brand" style={{ width: `${((current + 1) / count) * 100}%` }} />
       </div>
