@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 – Giai đoạn 3: Presentation Mode
+- Khung 16:9, chữ tự co; phím ← → Space PageUp/Down Home End F M T; click để qua slide.
+- Thanh công cụ ẩn/hiện, mục lục, tiến độ, toàn màn hình. Ẩn thông báo cập nhật khi đang chiếu.
+
 ## 0.2.3 – PWA
 - Cài đặt được (manifest, service worker qua vite-plugin-pwa); chỉ cache giao diện, không hỗ trợ offline.
 - Thông báo khi có bản mới, không tự tải lại.

@@ -60,6 +60,7 @@ function BuilderPage({ id }: { id: string }) {
         <h1 className="mr-auto text-xl font-semibold">Bài {lesson.data.number}. {lesson.data.title}</h1>
         <span role="status" className="text-sm text-muted">{label}</span>
         <Link to={`/lessons/${id}/preview`} className="text-sm text-brand underline">Xem trước</Link>
+        <Link to={`/present/${id}?slide=${slide?.id ?? ''}`} className="text-sm font-semibold text-brand underline">Trình chiếu</Link>
         <Button onClick={() => void store.flush()} disabled={!dirty}>Lưu ngay</Button>
       </div>
       {action.isError && <p role="alert" className="text-sm">⚠ {action.error.message}</p>}

@@ -20,7 +20,10 @@ export function PreviewPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <Link to={`/lessons/${id}`} className="text-sm text-brand underline">← Soạn bài</Link>
+      <div className="flex gap-4 text-sm text-brand underline">
+        <Link to={`/lessons/${id}`}>← Soạn bài</Link>
+        <Link to={`/present/${id}`}>Trình chiếu</Link>
+      </div>
       {!slide ? <p className="text-muted">Bài chưa có slide nào.</p> : (
         <>
           <p className="text-sm text-muted">{lesson.data.title} · {slide.section} · Slide {current + 1}/{slides.length}</p>

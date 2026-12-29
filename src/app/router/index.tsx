@@ -6,6 +6,7 @@ import { RequireAuth } from '@/features/auth/components/RequireAuth'
 import { LessonsPage } from '@/features/lessons/components/LessonsPage'
 import { BuilderRoute } from '@/features/lesson-builder/components/BuilderPage'
 import { PreviewPage } from '@/features/lesson-builder/components/PreviewPage'
+import { PresentPage } from '@/features/presentation/components/PresentPage'
 import { DashboardPage } from '@/features/dashboard/components/DashboardPage'
 import { navItems } from './nav'
 
@@ -14,6 +15,7 @@ export const router = createHashRouter([
     element: <RequireAuth />,
     errorElement: <RouteError />,
     children: [
+      { path: '/present/:lessonId', element: <PresentPage /> },
       {
         element: <AppLayout />,
         children: [
