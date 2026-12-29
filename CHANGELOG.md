@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 – Đợt 2a: chủ đề và bài giảng
+- 6 bảng, RLS qua private.teacher + private.is_teacher(); không có owner_id (mô hình một giáo viên).
+- Cột is_sample chỉ đặt được bằng SQL; script nạp và dọn dữ liệu mẫu.
+- Thêm, đổi tên, xóa chủ đề và bài giảng. Test RLS bằng PGlite.
+
 ## 0.1.1 – Đăng nhập giáo viên
 - Thay đổi phạm vi đã duyệt: đưa Supabase Auth (email, mật khẩu) vào V0.1.
 - Một tài khoản tạo thủ công; tắt tự đăng ký. Chưa có bảng nên chưa có RLS.
