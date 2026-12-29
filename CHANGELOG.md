@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3 – PWA
+- Cài đặt được (manifest, service worker qua vite-plugin-pwa); chỉ cache giao diện, không hỗ trợ offline.
+- Thông báo khi có bản mới, không tự tải lại.
+- Lesson Builder tải lại dữ liệu mỗi khi quay về tab.
+
 ## 0.2.2 – Đợt 2c: nhân bản, xem trước, bố cục
 - Migration 202612290002: hàm duplicate_lesson (SECURITY INVOKER).
 - Trang xem trước; bố cục một cột, hai cột, canh giữa.
