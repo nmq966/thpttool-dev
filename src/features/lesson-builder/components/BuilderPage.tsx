@@ -4,7 +4,7 @@ import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils/cn'
-import { getLesson, LAYOUTS, insertRow, move, nextPosition, removeRow, updateRow } from '../services/builder'
+import { getLesson, LAYOUTS, insertRow, move, nextPosition, removeRow, updateRow, writeStyle, type Block } from '../services/builder'
 import { useSavers } from '../utils/useSavers'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { ThemePanel } from '@/features/themes/components/ThemePanel'
@@ -13,6 +13,7 @@ import { stable } from '@/features/themes/utils/overrides'
 import { liveLevel } from '@/features/themes/utils/live'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { MediaBlockEditor } from './MediaBlockEditor'
+import { StyleBar } from './StyleBar'
 import { BlockEditor } from './BlockEditor'
 import { Controls } from './Controls'
 
@@ -64,6 +65,12 @@ function BuilderPage({ id }: { id: string }) {
   const levels = slide && section ? [liveLevel(store, 'lessons', id, lesson.data), liveLevel(store, 'lesson_sections', section.id, section), liveLevel(store, 'lesson_slides', slide.id, slide)] : []
   const rows = [lesson.data, section, slide]
   levels.forEach((l, i) => { const row = rows[i]!; queueMicrotask(() => l.saver.sync({ text: stable(row.theme_overrides), version: row.updated_at })) })
+  const styleSaver = (b: Block) => {
+    const snapshot = { text: stable(b.style ?? {}), version: b.updated_at }
+    const saver = store.custom(`style:${b.id}`, snapshot, (text, base) => writeStyle(b.id, text, base))
+    queueMicrotask(() => saver.sync(snapshot))
+    return saver
+  }
   const busy = action.isPending
   const run = action.mutate
   const addSlide = (sectionId: string, position: number) =>
@@ -92,7 +99,7 @@ function BuilderPage({ id }: { id: string }) {
                   onMove={(step) => run(() => move('lesson_sections', sections, i, step))}
                   onDelete={() => run(async () => {
                     await removeRow('lesson_sections', sec.id)
-                    sec.lesson_slides.flatMap((s) => s.lesson_blocks).forEach((b) => store.drop(b.id))
+                    sec.lesson_slides.flatMap((s) => s.lesson_blocks).forEach((b) => { store.drop(b.id); store.drop(`style:${b.id}`) })
                   })} />
               </div>
               {sec.lesson_slides.map((s, j) => (
@@ -103,7 +110,7 @@ function BuilderPage({ id }: { id: string }) {
                     onMove={(step) => run(() => move('lesson_slides', sec.lesson_slides, j, step))}
                     onDelete={() => run(async () => {
                       await removeRow('lesson_slides', s.id)
-                      s.lesson_blocks.forEach((b) => store.drop(b.id))
+                      s.lesson_blocks.forEach((b) => { store.drop(b.id); store.drop(`style:${b.id}`) })
                     })} />
                 </div>
               ))}
@@ -119,7 +126,7 @@ function BuilderPage({ id }: { id: string }) {
             {overflow && <p role="alert" className="text-sm">⚠ Nội dung dài quá khung slide, phần dưới bị khuất. Nên tách sang slide mới.</p>}
             <SlideRenderer className="w-full overflow-hidden rounded-xl" onOverflow={setOverflow} layout={slide.layout}
               theme={resolveTheme(levels, themes.data ?? [])}
-              blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text } } : b))} />
+              blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text }, style: JSON.parse(styleSaver(b).text) } : b))} />
           </>
         )}
         <Card className="min-w-0 space-y-4">
@@ -138,8 +145,9 @@ function BuilderPage({ id }: { id: string }) {
                     <span>{NAMES[b.type]}</span>
                     <Controls name={`block ${i + 1}`} index={i} count={slide.lesson_blocks.length} busy={busy}
                       onMove={(step) => run(() => move('lesson_blocks', slide.lesson_blocks, i, step))}
-                      onDelete={() => run(async () => { await removeRow('lesson_blocks', b.id); store.drop(b.id) })} />
+                      onDelete={() => run(async () => { await removeRow('lesson_blocks', b.id); store.drop(b.id); store.drop(`style:${b.id}`) })} />
                   </div>
+                  {isText(b.type) && <StyleBar saver={styleSaver(b)} fallbackColor={resolveTheme(levels, themes.data ?? []).colors.text} />}
                   {isText(b.type) ? <BlockEditor block={b} store={store} />
                     : <MediaBlockEditor block={b} onSaved={() => client.invalidateQueries({ queryKey: key })} />}
                 </div>

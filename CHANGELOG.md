@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.4 – Style riêng cho block chữ, code
+- Migration 202612300006: cột style ở lesson_blocks.
+- Đậm, nghiêng, màu, cỡ, căn lề cho cả block; Về theo theme.
+
 ## 0.5.3 – Theme T3
 - Ảnh nền từ thư viện kèm chỉnh ảnh và lớp phủ; 3 mẫu nền; trang trí đốm sáng, lưới, chấm bi.
 - Nút tắt hiệu ứng khi trình chiếu. Không đổi schema.

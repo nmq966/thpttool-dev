@@ -1,8 +1,9 @@
 import { supabase } from '@/lib/supabase/client'
 import type { Level } from '@/features/themes/utils/theme'
+import { stable } from '@/features/themes/utils/overrides'
 import { ConflictError, type Snapshot } from '../utils/saver'
 
-export interface Block { id: string; type: 'text' | 'code' | 'image' | 'video' | 'audio'; content: { text?: string; url?: string }; asset_id: string | null; media_assets: { name: string; storage_path: string } | null; position: number; updated_at: string }
+export interface Block { id: string; type: 'text' | 'code' | 'image' | 'video' | 'audio'; content: { text?: string; url?: string }; asset_id: string | null; style?: unknown; media_assets: { name: string; storage_path: string } | null; position: number; updated_at: string }
 export interface Slide extends Level { updated_at: string; id: string; layout: string; position: number; lesson_blocks: Block[] }
 export interface Section extends Level { updated_at: string; id: string; title: string; position: number; lesson_slides: Slide[] }
 export interface LessonTree extends Level { updated_at: string; title: string; number: number; lesson_sections: Section[] }
@@ -21,7 +22,7 @@ const sort = <T extends { position: number }>(list: T[]) => list.sort((a, b) => 
 
 export async function getLesson(id: string) {
   const lesson = check(await supabase!.from('lessons')
-    .select('title, number, updated_at, theme_id, theme_overrides, background_asset_id, lesson_sections(id, title, position, updated_at, theme_id, theme_overrides, background_asset_id, lesson_slides(id, layout, position, updated_at, theme_id, theme_overrides, background_asset_id, lesson_blocks(id, type, content, position, updated_at, asset_id, media_assets(name, storage_path))))')
+    .select('title, number, updated_at, theme_id, theme_overrides, background_asset_id, lesson_sections(id, title, position, updated_at, theme_id, theme_overrides, background_asset_id, lesson_slides(id, layout, position, updated_at, theme_id, theme_overrides, background_asset_id, lesson_blocks(id, type, content, position, updated_at, style, asset_id, media_assets(name, storage_path))))')
     .eq('id', id).single()) as unknown as LessonTree
   sort(lesson.lesson_sections).forEach((s) => sort(s.lesson_slides).forEach((sl) => sort(sl.lesson_blocks)))
   return lesson
@@ -35,6 +36,19 @@ export async function writeBlock(id: string, text: string, base: Snapshot): Prom
   // updated_at cũng đổi khi sắp xếp: chỉ là xung đột nếu nội dung trên server đã khác
   const now = check(await supabase!.from('lesson_blocks').select('content, updated_at').eq('id', id).single())!
   if ((now.content as Block['content']).text === base.text) {
+    const retried = await update(now.updated_at as string)
+    if (retried) return retried
+  }
+  throw new ConflictError()
+}
+
+export async function writeStyle(id: string, text: string, base: Snapshot): Promise<string> {
+  const update = async (version: string) =>
+    check(await supabase!.from('lesson_blocks').update({ style: JSON.parse(text) }).eq('id', id).eq('updated_at', version).select('updated_at'))?.[0]?.updated_at as string | undefined
+  const saved = await update(base.version)
+  if (saved) return saved
+  const now = check(await supabase!.from('lesson_blocks').select('style, updated_at').eq('id', id).single())!
+  if (stable(now.style) === base.text) {
     const retried = await update(now.updated_at as string)
     if (retried) return retried
   }

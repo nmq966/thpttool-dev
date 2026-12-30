@@ -3,6 +3,7 @@ import { LAYOUTS, type Block } from '@/features/lesson-builder/services/builder'
 import { MediaView } from '@/features/lesson-builder/components/MediaView'
 import { cn } from '@/lib/utils/cn'
 import { Backdrop } from './Backdrop'
+import { styleCss } from '@/features/lesson-builder/utils/style'
 import { groupVisual } from '../utils/group'
 import { FONTS, frameCss, type Theme } from '../utils/theme'
 
@@ -33,9 +34,9 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, className, o
                   <MediaView block={b} />
                 </div>
               ) : b.type === 'code'
-            ? <pre key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[0.85em] text-[#eef0ff]"
-                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code] }}>{b.content.text}</pre>
-            : <p key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words">{b.content.text}</p>
+            ? <pre key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[#eef0ff]"
+                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code], ...styleCss(b.style, 0.85) }}>{b.content.text}</pre>
+            : <p key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words" style={styleCss(b.style)}>{b.content.text}</p>
 
   return (
     <div onClick={(e) => !(e.target as HTMLElement).closest('a, button, video, audio, iframe') && onClick?.()} className={cn('relative isolate aspect-video', className)} style={{ containerType: 'inline-size' }}>

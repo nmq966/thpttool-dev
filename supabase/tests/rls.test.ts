@@ -39,6 +39,7 @@ beforeAll(async () => {
   await db.exec(sql('migrations/202612290003_media.sql'))
   await db.exec(sql('migrations/202612290004_themes.sql'))
   await db.exec(sql('migrations/202612300005_media_blocks.sql'))
+  await db.exec(sql('migrations/202612300006_block_style.sql'))
   await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_sample.sql'))
@@ -158,5 +159,16 @@ describe('block tài nguyên', () => {
     await expect(teacher(`delete from public.media_assets where id = '${asset}'`)).rejects.toThrow('foreign key')
     await teacher(`select public.duplicate_lesson('${lesson}')`)
     expect((await db.query(`select 1 from public.lesson_blocks where asset_id = '${asset}'`)).rows).toHaveLength(2)
+  })
+})
+
+describe('style block', () => {
+  it('bản sao giữ style', async () => {
+    await teacher(`update public.lesson_blocks set style = '{"bold":true}'`)
+    const lesson = ((await db.query('select lesson_id as id from public.lesson_sections s join public.lesson_slides sl on sl.section_id = s.id join public.lesson_blocks b on b.slide_id = sl.id limit 1')).rows[0] as { id: string }).id
+    const copy = ((await teacher(`select public.duplicate_lesson('${lesson}') as id`)).rows[0] as { id: string }).id
+    const { rows } = await db.query(`select b.style from public.lesson_blocks b join public.lesson_slides sl on sl.id = b.slide_id join public.lesson_sections s on s.id = sl.section_id where s.lesson_id = '${copy}'`)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((r) => (r as { style: { bold?: boolean } }).style.bold)).toBe(true)
   })
 })
