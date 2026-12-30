@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { useThemes } from '@/features/themes/useThemes'
 import { useSeries, useTopics } from '../hooks/useLessons'
 import { AddForm } from './AddForm'
 import { field, Row } from './Row'
@@ -12,6 +13,7 @@ const text = (name: string, label: string) =>
 
 export function LessonsPage() {
   const [grade, setGrade] = useState(10)
+  const themes = useThemes()
   const series = useSeries()
   const topics = useTopics(grade)
   const error = series.error ?? topics.error
@@ -43,9 +45,13 @@ export function LessonsPage() {
                 {t.lessons.map((l) => <li key={l.id}><Row table="lessons" id={l.id} title={l.title} label={<Link to={`/lessons/${l.id}`} className="underline">Bài {l.number}. {l.title}</Link>} /></li>)}
               </ul>
               {t.lessons.length === 0 && <p className="text-sm text-muted">Chưa có bài.</p>}
-              <AddForm table="lessons" label="Thêm bài" toRow={(d) => ({ topic_id: t.id, number: Number(d.get('number')), title: String(d.get('title')).trim() })}>
+              <AddForm table="lessons" label="Thêm bài" toRow={(d) => ({ topic_id: t.id, theme_id: d.get('theme') || null, number: Number(d.get('number')), title: String(d.get('title')).trim() })}>
                 <input className={`${field} w-24`} name="number" type="number" min={1} aria-label="Số bài" placeholder="Số bài" required />
                 {text('title', 'Tên bài')}
+                <select className={field} name="theme" aria-label="Theme của bài">
+                  <option value="">Theme mặc định</option>
+                  {themes.data?.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
+                </select>
               </AddForm>
             </Card>
           ))}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2 – Theme: đơn giản hóa cấp bài
+- Chọn theme khi tạo bài và đổi trong Builder; chỉ chỉnh chi tiết ở section và slide.
+- Báo rõ khi section/slide đang che theme của bài.
+- Sửa lỗi báo xung đột oan do khác thứ tự khóa JSON.
+
+## 0.5.1 – Theme T2
+- Panel Giao diện ở cột phải; chỉnh màu, chữ, khung, nền đơn sắc và chuyển màu theo 3 cấp, có auto-save.
+- Theme cá nhân: tạo, cập nhật, đổi tên, xóa. Không đổi schema.
+
 ## 0.5.0 – Theme T1
 - Migration 202612290004: bảng themes, cột theme ở bài/section/slide, frame ở block, cập nhật duplicate_lesson.
 - resolveTheme, SlideRenderer dùng chung, 6 theme dựng sẵn, áp dụng và Reset 3 cấp.

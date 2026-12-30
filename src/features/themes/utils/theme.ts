@@ -3,7 +3,7 @@ const color = (v: unknown) => typeof v === 'string' && HEX.test(v)
 const range = (min: number, max: number) => (v: unknown) => typeof v === 'number' && v >= min && v <= max
 const oneOf = (...list: string[]) => (v: unknown) => typeof v === 'string' && list.includes(v)
 const LEVEL = oneOf('off', 'sm', 'md', 'lg')
-export const FONTS = { 'be-vietnam-pro': '"Be Vietnam Pro", system-ui, sans-serif', 'jetbrains-mono': '"JetBrains Mono", ui-monospace, monospace' }
+export const FONTS = { 'be-vietnam-pro': '"Be Vietnam Pro", system-ui, sans-serif', 'jetbrains-mono': '"JetBrains Mono", ui-monospace, monospace', lexend: '"Lexend", system-ui, sans-serif', nunito: '"Nunito", system-ui, sans-serif' }
 const font = oneOf(...Object.keys(FONTS))
 
 export interface Theme {

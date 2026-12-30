@@ -9,6 +9,8 @@ import { useSavers } from '../utils/useSavers'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { ThemePanel } from '@/features/themes/components/ThemePanel'
 import { useThemes } from '@/features/themes/useThemes'
+import { stable } from '@/features/themes/utils/overrides'
+import { liveLevel } from '@/features/themes/utils/live'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { BlockEditor } from './BlockEditor'
 import { Controls } from './Controls'
@@ -54,6 +56,9 @@ function BuilderPage({ id }: { id: string }) {
   const slides = sections.flatMap((s) => s.lesson_slides)
   const slide = slides.find((s) => s.id === slideId) ?? slides[0]
   const section = sections.find((s) => s.lesson_slides.some((sl) => sl.id === slide?.id))
+  const levels = slide && section ? [liveLevel(store, 'lessons', id, lesson.data), liveLevel(store, 'lesson_sections', section.id, section), liveLevel(store, 'lesson_slides', slide.id, slide)] : []
+  const rows = [lesson.data, section, slide]
+  levels.forEach((l, i) => { const row = rows[i]!; queueMicrotask(() => l.saver.sync({ text: stable(row.theme_overrides), version: row.updated_at })) })
   const busy = action.isPending
   const run = action.mutate
   const addSlide = (sectionId: string, position: number) =>
@@ -70,7 +75,7 @@ function BuilderPage({ id }: { id: string }) {
         <Button onClick={() => void store.flush()} disabled={!dirty}>Lưu ngay</Button>
       </div>
       {action.isError && <p role="alert" className="text-sm">⚠ {action.error.message}</p>}
-      <div className="grid items-start gap-4 lg:grid-cols-[18rem_1fr]">
+      <div className="grid items-start gap-4 lg:grid-cols-[14rem_1fr] xl:grid-cols-[14rem_1fr_20rem]">
         <Card className="space-y-4 p-3">
           {sections.map((sec, i) => (
             <div key={sec.id}>
@@ -107,10 +112,8 @@ function BuilderPage({ id }: { id: string }) {
         {slide && section && (
           <>
             <SlideRenderer className="w-full overflow-hidden rounded-xl" layout={slide.layout}
-              theme={resolveTheme([lesson.data, section, slide], themes.data ?? [])}
+              theme={resolveTheme(levels, themes.data ?? [])}
               blocks={slide.lesson_blocks.map((b) => ({ ...b, content: { text: store.get(b).text } }))} />
-            {themes.isError ? <p role="alert" className="text-sm">⚠ Không tải được theme: {themes.error.message}</p>
-              : themes.data && <ThemePanel lessonId={id} lesson={lesson.data} section={section} slide={slide} themes={themes.data} busy={busy} run={run} />}
           </>
         )}
         <Card className="min-w-0 space-y-4">
@@ -145,6 +148,12 @@ function BuilderPage({ id }: { id: string }) {
           )}
         </Card>
         </div>
+        {slide && section && (
+          <aside className="lg:col-start-2 xl:sticky xl:top-4 xl:col-start-3 xl:max-h-[calc(100dvh-2rem)] xl:overflow-auto">
+            {themes.isError ? <p role="alert" className="text-sm">⚠ Không tải được theme: {themes.error.message}</p>
+              : themes.data && <ThemePanel lessonId={id} lesson={lesson.data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />}
+          </aside>
+        )}
       </div>
     </div>
   )
