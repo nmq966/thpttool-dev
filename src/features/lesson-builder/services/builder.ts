@@ -21,7 +21,7 @@ const sort = <T extends { position: number }>(list: T[]) => list.sort((a, b) => 
 
 export async function getLesson(id: string) {
   const lesson = check(await supabase!.from('lessons')
-    .select('title, number, updated_at, theme_id, theme_overrides, lesson_sections(id, title, position, updated_at, theme_id, theme_overrides, lesson_slides(id, layout, position, updated_at, theme_id, theme_overrides, lesson_blocks(id, type, content, position, updated_at, asset_id, media_assets(name, storage_path))))')
+    .select('title, number, updated_at, theme_id, theme_overrides, background_asset_id, lesson_sections(id, title, position, updated_at, theme_id, theme_overrides, background_asset_id, lesson_slides(id, layout, position, updated_at, theme_id, theme_overrides, background_asset_id, lesson_blocks(id, type, content, position, updated_at, asset_id, media_assets(name, storage_path))))')
     .eq('id', id).single()) as unknown as LessonTree
   sort(lesson.lesson_sections).forEach((s) => sort(s.lesson_slides).forEach((sl) => sort(sl.lesson_blocks)))
   return lesson

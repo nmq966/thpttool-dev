@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3 – Theme T3
+- Ảnh nền từ thư viện kèm chỉnh ảnh và lớp phủ; 3 mẫu nền; trang trí đốm sáng, lưới, chấm bi.
+- Nút tắt hiệu ứng khi trình chiếu. Không đổi schema.
+
 ## 0.4.3 – Slide nhiều block
 - Ảnh, video liền nhau xếp cùng hàng; canh giữa không còn cắt phần đầu khi tràn.
 

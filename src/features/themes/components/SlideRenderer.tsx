@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef } from 'react'
 import { LAYOUTS, type Block } from '@/features/lesson-builder/services/builder'
 import { MediaView } from '@/features/lesson-builder/components/MediaView'
 import { cn } from '@/lib/utils/cn'
+import { Backdrop } from './Backdrop'
 import { groupVisual } from '../utils/group'
-import { backgroundCss, FONTS, frameCss, type Theme } from '../utils/theme'
+import { FONTS, frameCss, type Theme } from '../utils/theme'
 
 /** Dùng chung cho soạn bài, xem trước và trình chiếu. Chữ tự thu nhỏ khi nội dung dài. */
-export function SlideRenderer({ theme, layout, blocks, bare, className, onClick, onOverflow }: {
-  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
+export function SlideRenderer({ theme, layout, blocks, bare, plain, className, onClick, onOverflow }: {
+  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -37,11 +38,12 @@ export function SlideRenderer({ theme, layout, blocks, bare, className, onClick,
             : <p key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words">{b.content.text}</p>
 
   return (
-    <div onClick={(e) => !(e.target as HTMLElement).closest('a, button, video, audio, iframe') && onClick?.()} className={cn('aspect-video', className)} style={{ containerType: 'inline-size', background: bare ? undefined : backgroundCss(theme) }}>
+    <div onClick={(e) => !(e.target as HTMLElement).closest('a, button, video, audio, iframe') && onClick?.()} className={cn('relative isolate aspect-video', className)} style={{ containerType: 'inline-size' }}>
+      {!bare && <Backdrop theme={theme} />}
       <div className="size-full p-[2.5cqw]">
         <div ref={ref} className={cn('size-full overflow-auto [scrollbar-width:none]', (LAYOUTS[layout] ?? LAYOUTS.default).className)}
           style={{
-            ...frameCss(theme), color: theme.colors.text, fontFamily: FONTS[theme.typography.body], lineHeight: theme.typography.lineHeight,
+            ...frameCss(theme), ...(plain && { backdropFilter: undefined, boxShadow: undefined }), color: theme.colors.text, fontFamily: FONTS[theme.typography.body], lineHeight: theme.typography.lineHeight,
             padding: `${theme.layout.padding}cqw`, gap: `${theme.layout.gap}cqw`, textAlign: layout === 'center' ? 'center' : theme.layout.align,
           }}>
           {(layout === 'columns' ? blocks.map((b) => [b]) : groupVisual(blocks)).map((row) => row.length === 1 ? renderBlock(row[0]) : (

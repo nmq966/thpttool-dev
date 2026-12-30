@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button'
 import { getLesson } from '@/features/lesson-builder/services/builder'
 import { cn } from '@/lib/utils/cn'
 import { keyToAction, step, type Action } from '../utils/keys'
+import { Backdrop } from '@/features/themes/components/Backdrop'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { useThemes } from '@/features/themes/useThemes'
-import { backgroundCss, resolveTheme } from '@/features/themes/utils/theme'
+import { resolveTheme } from '@/features/themes/utils/theme'
 
 const btn = 'grid size-11 place-items-center rounded-lg hover:bg-brand-soft disabled:opacity-30'
 
@@ -18,6 +19,7 @@ export function PresentPage() {
   // Dữ liệu đứng yên trong lúc chiếu, không tải lại khi đổi cửa sổ
   const lesson = useQuery({ queryKey: ['presentation', id], queryFn: () => getLesson(id), gcTime: 0, staleTime: Infinity, refetchOnReconnect: false })
   const themes = useThemes()
+  const [plain, setPlain] = useState(false)
   const [index, setIndex] = useState<number>()
   const [toolbar, setToolbar] = useState(true)
   const [outline, setOutline] = useState(false)
@@ -73,8 +75,9 @@ export function PresentPage() {
   const theme = resolveTheme([lesson.data!, slide.parent, slide], themes.data ?? [])
 
   return (
-    <main style={{ background: backgroundCss(theme) }} className="fixed inset-0 grid place-items-center overflow-hidden bg-bg">
-      <SlideRenderer key={slide.id} bare theme={theme} layout={slide.layout} blocks={slide.lesson_blocks}
+    <main className="fixed inset-0 isolate grid place-items-center overflow-hidden bg-bg">
+      <Backdrop theme={theme} />
+      <SlideRenderer key={slide.id} bare plain={plain} theme={theme} layout={slide.layout} blocks={slide.lesson_blocks}
         className="w-[min(100vw,calc(100dvh*16/9))]" onClick={() => !window.getSelection()?.toString() && act('next')} />
       <div className="fixed inset-x-0 top-0 h-1.5 bg-line" role="progressbar" aria-label="Tiến độ" aria-valuemin={1} aria-valuemax={count} aria-valuenow={current + 1}>
         <div className="h-full bg-brand" style={{ width: `${((current + 1) / count) * 100}%` }} />
@@ -101,6 +104,7 @@ export function PresentPage() {
           <button type="button" className={btn} aria-label="Slide sau" title="Sau (→)" disabled={current === count - 1} onClick={() => act('next')}><ChevronRight /></button>
           <button type="button" className={btn} aria-label="Toàn màn hình" title="Toàn màn hình (F)" onClick={() => act('fullscreen')}><Maximize /></button>
           <button type="button" className={btn} aria-label="Ẩn thanh công cụ" title="Ẩn (T)" onClick={() => act('toolbar')}><EyeOff /></button>
+          <button type="button" className="min-h-11 rounded-lg px-2 text-sm hover:bg-brand-soft" aria-pressed={plain} onClick={() => setPlain((v) => !v)}>{plain ? 'Bật hiệu ứng' : 'Tắt hiệu ứng'}</button>
           {exit}
         </div>
       ) : (

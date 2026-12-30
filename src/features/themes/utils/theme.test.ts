@@ -19,3 +19,13 @@ describe('theme', () => {
   })
   it('tính tương phản', () => expect(contrast(DEFAULT_THEME)).toBeGreaterThan(4.5))
 })
+
+describe('nền ảnh', () => {
+  const image = { background: { type: 'image', stops: ['#000000'], x: 20, scale: 9 } }
+  it('lấy ảnh từ đúng cấp đặt nền và loại giá trị ngoài giới hạn', () => {
+    const t = resolveTheme([{ theme_id: null, theme_overrides: image, background_asset_id: 'a' }, { theme_id: null, theme_overrides: {} }], [])
+    expect(t.backgroundAsset).toBe('a')
+    expect(t.background).toMatchObject({ x: 20 })
+    expect(t.background.scale).toBeUndefined()
+  })
+})

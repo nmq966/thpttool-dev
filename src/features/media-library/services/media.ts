@@ -5,7 +5,7 @@ export interface Folder { id: string; name: string }
 export interface Asset { id: string; folder_id: string | null; name: string; storage_path: string; mime_type: string; size_bytes: number; lesson_blocks: { count: number }[] }
 
 function check<T>({ data, error }: { data: T; error: { code?: string; message: string } | null }) {
-  if (error) throw new Error(error.code === '23503' ? 'File đang được dùng trong bài giảng nên không xóa được.' : error.message)
+  if (error) throw new Error(error.code === '23503' ? 'File đang được dùng trong bài giảng hoặc theme nên không xóa được.' : error.message)
   return data
 }
 const bucket = () => supabase!.storage.from('media')

@@ -9,6 +9,8 @@ import { countUsage, createTheme, deleteTheme, updateTheme, type LevelTable } fr
 import type { ThemeRow } from '../useThemes'
 import { liveLevel } from '../utils/live'
 import { backgroundCss, contrast, DEFAULT_THEME, resolveTheme } from '../utils/theme'
+import { sanitize } from '../utils/theme'
+import { BackgroundFields } from './BackgroundFields'
 import { Fields, TABS } from './Fields'
 
 const SCOPES = ['Section', 'Slide']
@@ -56,7 +58,7 @@ export function ThemePanel({ lessonId, lesson, section, slide, themes, store, bu
   const saveNew = () => {
     const name = ask('Tên theme mới', '')
     if (name) task(async () => {
-      const themeId = await createTheme(name, upToScope)
+      const themeId = await createTheme(name, sanitize(upToScope), upToScope.backgroundAsset ?? null)
       await reset(table, id)
       await updateRow(table, id, { theme_id: themeId })
     })
@@ -64,7 +66,7 @@ export function ThemePanel({ lessonId, lesson, section, slide, themes, store, bu
   const overwrite = () => own && task(async () => {
     const used = await countUsage(own.id)
     if (!window.confirm(`Theme “${own.name}” đang dùng ở ${used} nơi. Cập nhật sẽ đổi tất cả. Tiếp tục?`)) return
-    await updateTheme(own.id, { tokens: upToScope })
+    await updateTheme(own.id, { tokens: sanitize(upToScope), background_asset_id: upToScope.backgroundAsset ?? null })
     await reset(table, id)
     await updateRow(table, id, { theme_id: own.id })
   })
@@ -102,7 +104,9 @@ export function ThemePanel({ lessonId, lesson, section, slide, themes, store, bu
       <div className="flex flex-wrap gap-1">
         {Object.keys(TABS).map((name) => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)} className={cn(chip, tab === name && 'bg-brand-soft font-semibold')}>{name}</button>)}
       </div>
-      <Fields tab={tab} theme={upToScope} overrides={current.theme_overrides} onChange={change} />
+      {tab === 'Nền' ? <BackgroundFields theme={upToScope} overrides={current.theme_overrides} onChange={change} onAsset={(asset) => task(() => updateRow(table, id, { background_asset_id: asset }))} />
+        : <Fields tab={tab} theme={upToScope} overrides={current.theme_overrides} onChange={change} />}
+      {upToScope.background.type === 'image' && (upToScope.background.overlayOpacity ?? 0.3) < 0.4 && <p className="text-sm">⚠ Ảnh nền có thể làm chữ khó đọc. Nên tăng Độ phủ hoặc độ đục của khung.</p>}
       {current.saver.status === 'conflict' && <p role="alert" className="text-sm">⚠ Tùy chỉnh đã được sửa ở nơi khác. Hãy tải lại trang.</p>}
       {ratio < 4.5 && <p role="alert" className="text-sm">⚠ Chữ khó đọc trên nền này (tương phản {ratio.toFixed(1)}:1).</p>}
       <div className="flex flex-wrap gap-3 text-sm underline">

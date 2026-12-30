@@ -22,9 +22,9 @@ export async function writeOverrides(table: LevelTable, id: string, text: string
   throw new ConflictError()
 }
 
-export const createTheme = async (name: string, tokens: object) =>
-  (check(await supabase!.from('themes').insert({ name, tokens }).select('id').single()) as { id: string }).id
-export const updateTheme = async (id: string, row: { name?: string; tokens?: object }) => {
+export const createTheme = async (name: string, tokens: object, background_asset_id: string | null) =>
+  (check(await supabase!.from('themes').insert({ name, tokens, background_asset_id }).select('id').single()) as { id: string }).id
+export const updateTheme = async (id: string, row: { name?: string; tokens?: object; background_asset_id?: string | null }) => {
   check(await supabase!.from('themes').update(row).eq('id', id).select('id').single())
 }
 export const deleteTheme = async (id: string) => {

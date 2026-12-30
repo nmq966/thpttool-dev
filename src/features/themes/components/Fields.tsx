@@ -28,28 +28,6 @@ function Line({ label, custom, onReset, children }: { label: string; custom: boo
 }
 
 export function Fields({ tab, theme, overrides, onChange }: { tab: string; theme: Theme; overrides: Overrides; onChange: (next: Overrides) => void }) {
-  if (tab === 'Nền') {
-    const bg = theme.background
-    const custom = 'background' in overrides
-    const put = (patch: Partial<Theme['background']>) => onChange({ ...overrides, background: { ...bg, ...patch } })
-    const reset = () => onChange(unset(overrides, 'background'))
-    const stops = [bg.stops[0], bg.stops[1] ?? bg.stops[0]]
-    return (
-      <>
-        <Line label="Kiểu nền" custom={custom} onReset={reset}>
-          <select className={input} value={bg.type} onChange={(e) => put({ type: e.target.value as 'solid' | 'gradient', stops })}>
-            <option value="solid">Một màu</option><option value="gradient">Chuyển màu</option>
-          </select>
-        </Line>
-        {(bg.type === 'gradient' ? [0, 1] : [0]).map((i) => (
-          <Line key={i} label={`Màu ${i + 1}`} custom={custom} onReset={reset}>
-            <input type="color" className={input} value={stops[i]} onChange={(e) => put({ stops: stops.map((s, j) => (j === i ? e.target.value : s)) })} />
-          </Line>
-        ))}
-        {bg.type === 'gradient' && <Line label="Góc" custom={custom} onReset={reset}><input type="range" className="w-36" min={0} max={360} step={5} value={bg.angle} onChange={(e) => put({ angle: Number(e.target.value) })} /></Line>}
-      </>
-    )
-  }
   return TABS[tab].map(([group, key, label, kind]) => {
     const value = (theme[group] as Record<string, string | number>)[key]
     const set = (v: string | number) => onChange(setValue(overrides, group, key, v))
