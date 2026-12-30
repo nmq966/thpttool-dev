@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 – Đợt 5b: phiên trực tiếp
+- Migration 202612300008: phiên, người tham gia, câu trả lời; học sinh chỉ gọi 3 hàm SECURITY DEFINER.
+- Phòng chờ QR/mã, đếm ngược, công bố, Top 5, vinh danh; trang học sinh /#/join.
+- Package mới: qrcode.
+
 ## 0.6.0 – Đợt 5a: thư viện hoạt động
 - Migration 202612300007: bảng activities, block loại activity (snapshot).
 - Tạo, sửa, nhân bản, xóa, tìm; trắc nghiệm, đúng/sai, bình chọn, word cloud.

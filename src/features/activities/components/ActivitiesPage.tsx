@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { createSession } from '@/features/sessions/services/sessions'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { deleteActivity, listActivities, saveActivity, type Activity } from '../services/activities'
@@ -9,6 +11,7 @@ export function ActivitiesPage() {
   const client = useQueryClient()
   const list = useQuery({ queryKey: ['activities'], queryFn: listActivities })
   const action = useMutation({ mutationFn: (run: () => Promise<void>) => run(), onSettled: () => client.invalidateQueries({ queryKey: ['activities'] }) })
+  const navigate = useNavigate()
   const [editing, setEditing] = useState<Activity | 'new'>()
   const [search, setSearch] = useState('')
 
@@ -30,6 +33,8 @@ export function ActivitiesPage() {
         <Card key={a.id} className="flex flex-wrap items-center gap-3 p-4 text-sm">
           <span className="mr-auto">{a.title} <span className="text-muted">· {a.config.questions.length} câu</span></span>
           <button type="button" className="text-brand underline" onClick={() => setEditing(a)}>Sửa</button>
+          <button type="button" className="font-semibold text-brand underline" disabled={action.isPending}
+            onClick={() => action.mutate(async () => { await navigate(`/host/${await createSession(a.title, a.config.questions)}`) })}>▶ Chơi</button>
           <button type="button" className="underline" disabled={action.isPending} onClick={() => action.mutate(() => saveActivity({ title: `${a.title.slice(0, 190)} (bản sao)`, config: a.config }))}>Nhân bản</button>
           <button type="button" className="underline" disabled={action.isPending} onClick={() => window.confirm(`Xóa “${a.title}”? Bản đã chèn vào bài giảng vẫn giữ nguyên.`) && action.mutate(() => deleteActivity(a.id))}>Xóa</button>
         </Card>

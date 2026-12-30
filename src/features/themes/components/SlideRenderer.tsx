@@ -8,8 +8,8 @@ import { groupVisual } from '../utils/group'
 import { FONTS, frameCss, type Theme } from '../utils/theme'
 
 /** Dùng chung cho soạn bài, xem trước và trình chiếu. Chữ tự thu nhỏ khi nội dung dài. */
-export function SlideRenderer({ theme, layout, blocks, bare, plain, className, onClick, onOverflow }: {
-  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
+export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, className, onClick, onOverflow }: {
+  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -33,6 +33,7 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, className, o
     <div key={b.id} className="min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent }}>
       <p className="font-semibold">🎮 {b.content.title ?? 'Chưa chọn hoạt động'}</p>
       {b.content.questions && <p className="text-[0.8em] opacity-80">{b.content.questions.length} câu hỏi</p>}
+      {onStart && b.content.questions && <button type="button" className="mt-[0.5em] rounded-lg border-2 px-[1em] py-[0.3em] font-semibold" style={{ borderColor: theme.colors.accent }} onClick={() => onStart(b)}>▶ Bắt đầu</button>}
     </div>
   ) : b.type !== 'text' && b.type !== 'code' ? (
                 // Ảnh, video lấy phần chỗ còn trống; chữ và code không bị ép nhỏ

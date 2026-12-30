@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, EyeOff, List, Maximize, Menu, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { createSession } from '@/features/sessions/services/sessions'
+import type { Question } from '@/features/activities/utils/activity'
 import { Button } from '@/components/ui/button'
 import { getLesson } from '@/features/lesson-builder/services/builder'
 import { cn } from '@/lib/utils/cn'
@@ -19,6 +21,7 @@ export function PresentPage() {
   // Dữ liệu đứng yên trong lúc chiếu, không tải lại khi đổi cửa sổ
   const lesson = useQuery({ queryKey: ['presentation', id], queryFn: () => getLesson(id), gcTime: 0, staleTime: Infinity, refetchOnReconnect: false })
   const themes = useThemes()
+  const navigate = useNavigate()
   const [plain, setPlain] = useState(false)
   const [index, setIndex] = useState<number>()
   const [toolbar, setToolbar] = useState(true)
@@ -77,7 +80,10 @@ export function PresentPage() {
   return (
     <main className="fixed inset-0 isolate grid place-items-center overflow-hidden bg-bg">
       <Backdrop theme={theme} />
-      <SlideRenderer key={slide.id} bare plain={plain} theme={theme} layout={slide.layout} blocks={slide.lesson_blocks}
+      <SlideRenderer key={slide.id} bare plain={plain}
+        onStart={(block) => void createSession(block.content.title ?? '', block.content.questions as Question[])
+          .then((session) => navigate(`/host/${session}?back=${encodeURIComponent(`/present/${id}?slide=${slide.id}`)}`))
+          .catch((e: Error) => setNotice(e.message))} theme={theme} layout={slide.layout} blocks={slide.lesson_blocks}
         className="w-[min(100vw,calc(100dvh*16/9))]" onClick={() => !window.getSelection()?.toString() && act('next')} />
       <div className="fixed inset-x-0 top-0 h-1.5 bg-line" role="progressbar" aria-label="Tiến độ" aria-valuemin={1} aria-valuemax={count} aria-valuenow={current + 1}>
         <div className="h-full bg-brand" style={{ width: `${((current + 1) / count) * 100}%` }} />
