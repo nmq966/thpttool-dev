@@ -12,8 +12,12 @@ import { useThemes } from '@/features/themes/useThemes'
 import { stable } from '@/features/themes/utils/overrides'
 import { liveLevel } from '@/features/themes/utils/live'
 import { resolveTheme } from '@/features/themes/utils/theme'
+import { MediaBlockEditor } from './MediaBlockEditor'
 import { BlockEditor } from './BlockEditor'
 import { Controls } from './Controls'
+
+const NAMES = { text: 'Văn bản', code: 'Code', image: 'Ảnh', video: 'Video', audio: 'Âm thanh' }
+const isText = (type: string) => type === 'text' || type === 'code'
 
 export function BuilderRoute() {
   const { lessonId } = useParams()
@@ -27,6 +31,7 @@ function BuilderPage({ id }: { id: string }) {
   const action = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
   const themes = useThemes()
   const store = useSavers()
+  const [overflow, setOverflow] = useState(false)
   const [slideId, setSlideId] = useState<string>()
 
   const states = store.all().map((s) => s.status)
@@ -111,9 +116,10 @@ function BuilderPage({ id }: { id: string }) {
         <div className="min-w-0 space-y-4">
         {slide && section && (
           <>
-            <SlideRenderer className="w-full overflow-hidden rounded-xl" layout={slide.layout}
+            {overflow && <p role="alert" className="text-sm">⚠ Nội dung dài quá khung slide, phần dưới bị khuất. Nên tách sang slide mới.</p>}
+            <SlideRenderer className="w-full overflow-hidden rounded-xl" onOverflow={setOverflow} layout={slide.layout}
               theme={resolveTheme(levels, themes.data ?? [])}
-              blocks={slide.lesson_blocks.map((b) => ({ ...b, content: { text: store.get(b).text } }))} />
+              blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text } } : b))} />
           </>
         )}
         <Card className="min-w-0 space-y-4">
@@ -129,18 +135,19 @@ function BuilderPage({ id }: { id: string }) {
               {slide.lesson_blocks.map((b, i) => (
                 <div key={b.id}>
                   <div className="mb-1 flex items-center justify-between text-sm text-muted">
-                    <span>{b.type === 'code' ? 'Code' : 'Văn bản'}</span>
+                    <span>{NAMES[b.type]}</span>
                     <Controls name={`block ${i + 1}`} index={i} count={slide.lesson_blocks.length} busy={busy}
                       onMove={(step) => run(() => move('lesson_blocks', slide.lesson_blocks, i, step))}
                       onDelete={() => run(async () => { await removeRow('lesson_blocks', b.id); store.drop(b.id) })} />
                   </div>
-                  <BlockEditor block={b} store={store} />
+                  {isText(b.type) ? <BlockEditor block={b} store={store} />
+                    : <MediaBlockEditor block={b} onSaved={() => client.invalidateQueries({ queryKey: key })} />}
                 </div>
               ))}
-              <div className="flex gap-2">
-                {(['text', 'code'] as const).map((type) => (
-                  <Button key={type} disabled={busy} onClick={() => run(() => insertRow('lesson_blocks', { slide_id: slide.id, type, content: { text: '' }, position: nextPosition(slide.lesson_blocks) }))}>
-                    + {type === 'code' ? 'Code' : 'Văn bản'}
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(NAMES) as (keyof typeof NAMES)[]).map((type) => (
+                  <Button key={type} disabled={busy} onClick={() => run(() => insertRow('lesson_blocks', { slide_id: slide.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide.lesson_blocks) }))}>
+                    + {NAMES[type]}
                   </Button>
                 ))}
               </div>

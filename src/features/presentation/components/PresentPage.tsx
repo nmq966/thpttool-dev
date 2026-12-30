@@ -44,6 +44,7 @@ export function PresentPage() {
       if (e.key === 'Escape') return setOutline(false)
       // Space trên nút đang focus sẽ bấm nút đó, không chuyển slide
       if (e.key === ' ' && (e.target as HTMLElement).closest('button, a')) return
+      if ((e.target as HTMLElement).closest('video, audio')) return
       const action = keyToAction(e.key)
       if (action) { e.preventDefault(); act(action) }
     }

@@ -2,14 +2,14 @@ import { supabase } from '@/lib/supabase/client'
 import type { Level } from '@/features/themes/utils/theme'
 import { ConflictError, type Snapshot } from '../utils/saver'
 
-export interface Block { id: string; type: 'text' | 'code'; content: { text?: string }; position: number; updated_at: string }
+export interface Block { id: string; type: 'text' | 'code' | 'image' | 'video' | 'audio'; content: { text?: string; url?: string }; asset_id: string | null; media_assets: { name: string; storage_path: string } | null; position: number; updated_at: string }
 export interface Slide extends Level { updated_at: string; id: string; layout: string; position: number; lesson_blocks: Block[] }
 export interface Section extends Level { updated_at: string; id: string; title: string; position: number; lesson_slides: Slide[] }
 export interface LessonTree extends Level { updated_at: string; title: string; number: number; lesson_sections: Section[] }
 export const LAYOUTS: Record<string, { label: string; className: string }> = {
-  default: { label: 'Một cột', className: 'grid content-start gap-4' },
-  columns: { label: 'Hai cột', className: 'grid content-start gap-4 md:grid-cols-2' },
-  center: { label: 'Canh giữa', className: 'grid content-center gap-4 text-center' },
+  default: { label: 'Một cột', className: 'flex flex-col' },
+  columns: { label: 'Hai cột', className: 'grid auto-rows-max content-start md:grid-cols-2' },
+  center: { label: 'Canh giữa', className: 'flex flex-col justify-center-safe text-center' },
 }
 export type Table = 'lessons' | 'lesson_sections' | 'lesson_slides' | 'lesson_blocks'
 
@@ -21,7 +21,7 @@ const sort = <T extends { position: number }>(list: T[]) => list.sort((a, b) => 
 
 export async function getLesson(id: string) {
   const lesson = check(await supabase!.from('lessons')
-    .select('title, number, updated_at, theme_id, theme_overrides, lesson_sections(id, title, position, updated_at, theme_id, theme_overrides, lesson_slides(id, layout, position, updated_at, theme_id, theme_overrides, lesson_blocks(id, type, content, position, updated_at)))')
+    .select('title, number, updated_at, theme_id, theme_overrides, lesson_sections(id, title, position, updated_at, theme_id, theme_overrides, lesson_slides(id, layout, position, updated_at, theme_id, theme_overrides, lesson_blocks(id, type, content, position, updated_at, asset_id, media_assets(name, storage_path))))')
     .eq('id', id).single()) as unknown as LessonTree
   sort(lesson.lesson_sections).forEach((s) => sort(s.lesson_slides).forEach((sl) => sort(sl.lesson_blocks)))
   return lesson

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { createFolder, deleteAsset, deleteFolder, listAssets, listFolders, renameFolder, updateAsset, upload } from '../services/media'
+import { createFolder, deleteAsset, deleteFolder, listAssets, listFolders, renameFolder, replaceFile, updateAsset, upload } from '../services/media'
 import { formatSize, KINDS, TYPES } from '../utils/files'
 import { Preview } from './Preview'
 
@@ -74,9 +74,13 @@ export function MediaPage() {
       {shown.map((a) => (
         <Card key={a.id} className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="mr-auto min-w-0 break-all">{a.name} <span className="text-sm text-muted">· {KINDS[TYPES[a.mime_type]?.kind ?? 'document']} · {formatSize(a.size_bytes)}</span></span>
+            <span className="mr-auto min-w-0 break-all">{a.name} <span className="text-sm text-muted">· {KINDS[TYPES[a.mime_type]?.kind ?? 'document']} · {formatSize(a.size_bytes)}{a.lesson_blocks[0]?.count ? ` · Đang dùng ở ${a.lesson_blocks[0].count} block` : ''}</span></span>
             <button type="button" className={`${link} text-brand`} aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? undefined : a.id)}>{open === a.id ? 'Đóng' : 'Xem'}</button>
             <button type="button" className={link} disabled={busy} onClick={() => ask('Đổi tên file', a.name, (name) => updateAsset(a.id, { name }))}>Đổi tên</button>
+            <label className={`${link} cursor-pointer`}>Thay file
+              <input type="file" className="sr-only" disabled={busy} accept={Object.keys(TYPES).join(',')}
+                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) run(() => replaceFile(a, file)) }} />
+            </label>
             <select className={field} aria-label={`Chuyển ${a.name} sang thư mục`} disabled={busy} value={a.folder_id ?? ''}
               onChange={(e) => { const folder_id = e.target.value || null; run(() => updateAsset(a.id, { folder_id })) }}>
               <option value="">Không thư mục</option>

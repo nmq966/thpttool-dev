@@ -1,20 +1,23 @@
 import { useLayoutEffect, useRef } from 'react'
 import { LAYOUTS, type Block } from '@/features/lesson-builder/services/builder'
+import { MediaView } from '@/features/lesson-builder/components/MediaView'
 import { cn } from '@/lib/utils/cn'
+import { groupVisual } from '../utils/group'
 import { backgroundCss, FONTS, frameCss, type Theme } from '../utils/theme'
 
 /** Dùng chung cho soạn bài, xem trước và trình chiếu. Chữ tự thu nhỏ khi nội dung dài. */
-export function SlideRenderer({ theme, layout, blocks, bare, className, onClick }: {
-  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; className?: string; onClick?: () => void
+export function SlideRenderer({ theme, layout, blocks, bare, className, onClick, onOverflow }: {
+  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current!
     const fit = () => {
-      for (let size = 2.6; size >= 1.4; size -= 0.1) {
+      for (let size = 2.6; size >= 1.1; size -= 0.1) {
         el.style.fontSize = `${(el.clientWidth * size * theme.typography.scale) / 100}px`
         if (el.scrollHeight <= el.clientHeight) break
       }
+      onOverflow?.(el.scrollHeight > el.clientHeight + 1)
     }
     fit()
     const observer = new ResizeObserver(fit)
@@ -23,18 +26,27 @@ export function SlideRenderer({ theme, layout, blocks, bare, className, onClick 
     return () => observer.disconnect()
   })
 
+  const renderBlock = (b: Block) => b.type !== 'text' && b.type !== 'code' ? (
+                // Ảnh, video lấy phần chỗ còn trống; chữ và code không bị ép nhỏ
+                <div key={b.id} className={cn('min-w-0', b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
+                  <MediaView block={b} />
+                </div>
+              ) : b.type === 'code'
+            ? <pre key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[0.85em] text-[#eef0ff]"
+                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code] }}>{b.content.text}</pre>
+            : <p key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words">{b.content.text}</p>
+
   return (
-    <div onClick={onClick} className={cn('aspect-video', className)} style={{ containerType: 'inline-size', background: bare ? undefined : backgroundCss(theme) }}>
+    <div onClick={(e) => !(e.target as HTMLElement).closest('a, button, video, audio, iframe') && onClick?.()} className={cn('aspect-video', className)} style={{ containerType: 'inline-size', background: bare ? undefined : backgroundCss(theme) }}>
       <div className="size-full p-[2.5cqw]">
-        <div ref={ref} className={cn('size-full overflow-auto', (LAYOUTS[layout] ?? LAYOUTS.default).className)}
+        <div ref={ref} className={cn('size-full overflow-auto [scrollbar-width:none]', (LAYOUTS[layout] ?? LAYOUTS.default).className)}
           style={{
             ...frameCss(theme), color: theme.colors.text, fontFamily: FONTS[theme.typography.body], lineHeight: theme.typography.lineHeight,
             padding: `${theme.layout.padding}cqw`, gap: `${theme.layout.gap}cqw`, textAlign: layout === 'center' ? 'center' : theme.layout.align,
           }}>
-          {blocks.map((b) => b.type === 'code'
-            ? <pre key={b.id} className="min-w-0 overflow-x-auto rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[0.85em] text-[#eef0ff]"
-                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code] }}>{b.content.text}</pre>
-            : <p key={b.id} className="min-w-0 whitespace-pre-wrap break-words">{b.content.text}</p>)}
+          {(layout === 'columns' ? blocks.map((b) => [b]) : groupVisual(blocks)).map((row) => row.length === 1 ? renderBlock(row[0]) : (
+            <div key={row[0].id} className="flex min-h-[14cqw] min-w-0 flex-[1_1_0] gap-[inherit]">{row.map(renderBlock)}</div>
+          ))}
         </div>
       </div>
     </div>

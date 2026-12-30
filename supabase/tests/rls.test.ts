@@ -38,6 +38,7 @@ beforeAll(async () => {
     grant all on storage.objects to anon, authenticated;`)
   await db.exec(sql('migrations/202612290003_media.sql'))
   await db.exec(sql('migrations/202612290004_themes.sql'))
+  await db.exec(sql('migrations/202612300005_media_blocks.sql'))
   await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_sample.sql'))
@@ -144,5 +145,18 @@ describe('theme', () => {
     const copy = ((await teacher(`select public.duplicate_lesson('${source}') as id`)).rows[0] as { id: string }).id
     const { rows } = await db.query(`select distinct theme_id, theme_overrides from public.lessons where id in ('${source}', '${copy}')`)
     expect(rows).toHaveLength(1)
+  })
+})
+
+describe('block tài nguyên', () => {
+  it('file đang dùng không xóa được, bản sao giữ tham chiếu', async () => {
+    const one = async (q: string) => ((await db.query(q)).rows[0] as { id: string }).id
+    const asset = await one("insert into public.media_assets (name, storage_path, mime_type, size_bytes) values ('v', 'v.mp4', 'video/mp4', 5) returning id")
+    const slide = await one('select id from public.lesson_slides limit 1')
+    const lesson = await one(`select s.lesson_id as id from public.lesson_sections s join public.lesson_slides sl on sl.section_id = s.id where sl.id = '${slide}'`)
+    await teacher(`insert into public.lesson_blocks (slide_id, type, asset_id) values ('${slide}', 'video', '${asset}')`)
+    await expect(teacher(`delete from public.media_assets where id = '${asset}'`)).rejects.toThrow('foreign key')
+    await teacher(`select public.duplicate_lesson('${lesson}')`)
+    expect((await db.query(`select 1 from public.lesson_blocks where asset_id = '${asset}'`)).rows).toHaveLength(2)
   })
 })

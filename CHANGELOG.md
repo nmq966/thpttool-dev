@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 – Slide nhiều block
+- Ảnh, video liền nhau xếp cùng hàng; canh giữa không còn cắt phần đầu khi tràn.
+
+## 0.4.2 – Sửa bố cục slide
+- Code và chữ không còn bị ảnh, video ép nhỏ; code dài tự xuống dòng; ẩn thanh cuộn, cảnh báo tràn khung.
+
+## 0.4.1 – Đợt 4b: block ảnh, video, âm thanh
+- Migration 202612300005: asset_id ở lesson_blocks, chặn xóa file đang dùng.
+- Video từ thư viện, YouTube hoặc link .mp4; thay file trong thư viện.
+
 ## 0.5.2 – Theme: đơn giản hóa cấp bài
 - Chọn theme khi tạo bài và đổi trong Builder; chỉ chỉnh chi tiết ở section và slide.
 - Báo rõ khi section/slide đang che theme của bài.
