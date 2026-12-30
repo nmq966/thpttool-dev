@@ -3,7 +3,7 @@ import type { Level } from '@/features/themes/utils/theme'
 import { stable } from '@/features/themes/utils/overrides'
 import { ConflictError, type Snapshot } from '../utils/saver'
 
-export interface Block { id: string; type: 'text' | 'code' | 'image' | 'video' | 'audio'; content: { text?: string; url?: string }; asset_id: string | null; style?: unknown; media_assets: { name: string; storage_path: string } | null; position: number; updated_at: string }
+export interface Block { id: string; type: 'text' | 'code' | 'image' | 'video' | 'audio' | 'activity'; content: { text?: string; url?: string; title?: string; source_id?: string; questions?: unknown[] }; asset_id: string | null; style?: unknown; media_assets: { name: string; storage_path: string } | null; position: number; updated_at: string }
 export interface Slide extends Level { updated_at: string; id: string; layout: string; position: number; lesson_blocks: Block[] }
 export interface Section extends Level { updated_at: string; id: string; title: string; position: number; lesson_slides: Slide[] }
 export interface LessonTree extends Level { updated_at: string; title: string; number: number; lesson_sections: Section[] }

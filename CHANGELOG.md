@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 – Đợt 5a: thư viện hoạt động
+- Migration 202612300007: bảng activities, block loại activity (snapshot).
+- Tạo, sửa, nhân bản, xóa, tìm; trắc nghiệm, đúng/sai, bình chọn, word cloud.
+
 ## 0.5.4 – Style riêng cho block chữ, code
 - Migration 202612300006: cột style ở lesson_blocks.
 - Đậm, nghiêng, màu, cỡ, căn lề cho cả block; Về theo theme.

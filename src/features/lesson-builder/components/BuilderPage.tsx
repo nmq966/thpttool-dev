@@ -14,10 +14,11 @@ import { liveLevel } from '@/features/themes/utils/live'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { MediaBlockEditor } from './MediaBlockEditor'
 import { StyleBar } from './StyleBar'
+import { ActivityBlockEditor } from '@/features/activities/components/ActivityBlockEditor'
 import { BlockEditor } from './BlockEditor'
 import { Controls } from './Controls'
 
-const NAMES = { text: 'Văn bản', code: 'Code', image: 'Ảnh', video: 'Video', audio: 'Âm thanh' }
+const NAMES = { text: 'Văn bản', code: 'Code', image: 'Ảnh', video: 'Video', audio: 'Âm thanh', activity: 'Hoạt động' }
 const isText = (type: string) => type === 'text' || type === 'code'
 
 export function BuilderRoute() {
@@ -149,6 +150,7 @@ function BuilderPage({ id }: { id: string }) {
                   </div>
                   {isText(b.type) && <StyleBar saver={styleSaver(b)} fallbackColor={resolveTheme(levels, themes.data ?? []).colors.text} />}
                   {isText(b.type) ? <BlockEditor block={b} store={store} />
+                    : b.type === 'activity' ? <ActivityBlockEditor block={b} onSaved={() => client.invalidateQueries({ queryKey: key })} />
                     : <MediaBlockEditor block={b} onSaved={() => client.invalidateQueries({ queryKey: key })} />}
                 </div>
               ))}

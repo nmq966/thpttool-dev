@@ -28,7 +28,13 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, className, o
     return () => observer.disconnect()
   })
 
-  const renderBlock = (b: Block) => b.type !== 'text' && b.type !== 'code' ? (
+  const renderBlock = (b: Block) => b.type === 'activity' ? (
+    // Không hiện câu hỏi và đáp án trên slide
+    <div key={b.id} className="min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent }}>
+      <p className="font-semibold">🎮 {b.content.title ?? 'Chưa chọn hoạt động'}</p>
+      {b.content.questions && <p className="text-[0.8em] opacity-80">{b.content.questions.length} câu hỏi</p>}
+    </div>
+  ) : b.type !== 'text' && b.type !== 'code' ? (
                 // Ảnh, video lấy phần chỗ còn trống; chữ và code không bị ép nhỏ
                 <div key={b.id} className={cn('min-w-0', b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
                   <MediaView block={b} />

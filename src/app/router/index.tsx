@@ -8,6 +8,7 @@ import { BuilderRoute } from '@/features/lesson-builder/components/BuilderPage'
 import { PreviewPage } from '@/features/lesson-builder/components/PreviewPage'
 import { PresentPage } from '@/features/presentation/components/PresentPage'
 import { MediaPage } from '@/features/media-library/components/MediaPage'
+import { ActivitiesPage } from '@/features/activities/components/ActivitiesPage'
 import { DashboardPage } from '@/features/dashboard/components/DashboardPage'
 import { navItems } from './nav'
 
@@ -25,6 +26,7 @@ export const router = createHashRouter([
           { path: '/lessons/:lessonId', element: <BuilderRoute /> },
           { path: '/lessons/:lessonId/preview', element: <PreviewPage /> },
           { path: '/media', element: <MediaPage /> },
+          { path: '/activities', element: <ActivitiesPage /> },
           ...navItems.slice(2).map((n) => ({ path: n.path, element: <Placeholder title={n.label} /> })),
           { path: '*', element: <Placeholder title="Không tìm thấy trang" /> },
         ],

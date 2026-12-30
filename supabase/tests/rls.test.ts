@@ -40,6 +40,7 @@ beforeAll(async () => {
   await db.exec(sql('migrations/202612290004_themes.sql'))
   await db.exec(sql('migrations/202612300005_media_blocks.sql'))
   await db.exec(sql('migrations/202612300006_block_style.sql'))
+  await db.exec(sql('migrations/202612300007_activities.sql'))
   await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_themes.sql'))
   await db.exec(sql('seed_sample.sql'))
@@ -170,5 +171,13 @@ describe('style block', () => {
     const { rows } = await db.query(`select b.style from public.lesson_blocks b join public.lesson_slides sl on sl.id = b.slide_id join public.lesson_sections s on s.id = sl.section_id where s.lesson_id = '${copy}'`)
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((r) => (r as { style: { bold?: boolean } }).style.bold)).toBe(true)
+  })
+})
+
+describe('hoạt động', () => {
+  it('đáp án chỉ giáo viên đọc được', async () => {
+    await teacher(`insert into public.activities (title, config) values ('A', '{"questions":[]}')`)
+    expect((await as('authenticated', { sub: OTHER }, 'select * from public.activities')).rows).toHaveLength(0)
+    await expect(as('anon', {}, 'select * from public.activities')).rejects.toThrow('permission denied')
   })
 })
