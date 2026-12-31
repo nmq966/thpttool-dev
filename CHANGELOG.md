@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 – Sửa câu hỏi bị đóng ngay khi mở
+- Đồng hồ đếm ngược không còn trả giá trị cũ (0) ở lần vẽ đầu.
+- Máy chiếu chỉ hiện hình, không hiện chữ A–D.
+
 ## 0.6.2 – Sửa phiên trực tiếp
 - Migration 202612300009: không nhận người mới sau khi bắt đầu.
 - Nút trả lời có chữ A–D; điện thoại giữ chỗ khi đóng tab rồi mở lại.
