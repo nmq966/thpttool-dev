@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4 – Trò chơi kiểu Kahoot
+- Migration 202612310010: bỏ qua câu.
+- Tự công bố, thống kê, xếp hạng, sang câu (tắt được); tạm dừng ở mọi bước.
+- Ảnh trong câu hỏi, thông báo người vừa trả lời, âm thanh đơn giản, điện thoại 4 ô 2x2.
+
 ## 0.6.3 – Sửa câu hỏi bị đóng ngay khi mở
 - Đồng hồ đếm ngược không còn trả giá trị cũ (0) ở lần vẽ đầu.
 - Máy chiếu chỉ hiện hình, không hiện chữ A–D.

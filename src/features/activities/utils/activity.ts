@@ -1,6 +1,6 @@
 export const QUESTION_TYPES = { mcq: 'Trắc nghiệm', truefalse: 'Đúng/Sai', poll: 'Bình chọn', wordcloud: 'Word cloud' }
 export type QuestionType = keyof typeof QUESTION_TYPES
-export interface Question { id: string; type: QuestionType; prompt: string; options: string[]; correct: number | null; seconds: number }
+export interface Question { id: string; type: QuestionType; prompt: string; options: string[]; correct: number | null; seconds: number; image?: string | null }
 
 export function newQuestion(type: QuestionType = 'mcq'): Question {
   const options = type === 'truefalse' ? ['Đúng', 'Sai'] : type === 'wordcloud' ? [] : ['', '']

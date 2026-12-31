@@ -71,3 +71,17 @@ describe('phiên hoạt động', () => {
     await expect(join(code, 'thừa')).rejects.toThrow('đầy')
   }, 30_000)
 })
+
+describe('bỏ qua câu', () => {
+  it('không tính điểm câu bị bỏ, sang câu kế rồi kết thúc', async () => {
+    const q = { type: 'mcq', prompt: 'P', options: ['a', 'b'], correct: 0, seconds: 20 }
+    const id = await call<string>('authenticated', 'select public.create_session($1) r', [{ questions: [q, q] }])
+    const code = await call<string>('authenticated', 'select code r from public.activity_sessions where id = $1', [id])
+    const { token } = await join(code, 'An')
+    await control(id, 'start')
+    await answer(token, 0)
+    expect(await control(id, 'skip')).toMatchObject({ status: 'open', index: 1 })
+    expect((await db.query(`select 1 from public.participant_responses where session_id = '${id}'`)).rows).toHaveLength(0)
+    expect(await control(id, 'skip')).toMatchObject({ status: 'ended' })
+  })
+})

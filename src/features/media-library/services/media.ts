@@ -58,6 +58,12 @@ export const updateAsset = async (id: string, row: { name?: string; folder_id?: 
 }
 /** Xóa metadata trước: database còn chặn được nếu file đang được dùng */
 export async function deleteAsset(asset: Asset) {
+  // Ảnh trong câu hỏi nằm trong JSON, database không tự chặn được
+  const used = await Promise.all([
+    supabase!.from('activities').select('id').contains('config', { questions: [{ image: asset.id }] }).limit(1),
+    supabase!.from('lesson_blocks').select('id').contains('content', { questions: [{ image: asset.id }] }).limit(1),
+  ])
+  if (used.some((r) => check(r)!.length > 0)) throw new Error('Ảnh đang được dùng trong câu hỏi nên không xóa được.')
   check(await supabase!.from('media_assets').delete().eq('id', asset.id).select('id').single())
   const { error } = await bucket().remove([asset.storage_path])
   if (error) throw new Error(`Đã xóa khỏi thư viện nhưng chưa xóa được file: ${error.message}`)

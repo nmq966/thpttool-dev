@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useBlocker } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ImagePicker } from './ImagePicker'
 import { saveActivity, type Activity } from '../services/activities'
 import { newQuestion, QUESTION_TYPES, validate, type Question, type QuestionType } from '../utils/activity'
 
@@ -35,7 +36,7 @@ export function Editor({ activity, onClose }: { activity?: Activity; onClose: ()
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <strong className="mr-auto">Câu {i + 1}</strong>
             <select className={field} aria-label="Loại câu hỏi" value={q.type}
-              onChange={(e) => patch(i, { ...newQuestion(e.target.value as QuestionType), id: q.id, prompt: q.prompt, seconds: q.seconds })}>
+              onChange={(e) => patch(i, { ...newQuestion(e.target.value as QuestionType), id: q.id, image: q.image, prompt: q.prompt, seconds: q.seconds })}>
               {Object.entries(QUESTION_TYPES).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
             </select>
             <select className={field} aria-label="Thời gian" value={q.seconds} onChange={(e) => patch(i, { seconds: Number(e.target.value) })}>
@@ -44,6 +45,7 @@ export function Editor({ activity, onClose }: { activity?: Activity; onClose: ()
             <button type="button" className="underline disabled:opacity-40" disabled={questions.length === 1} onClick={() => update(questions.filter((_, j) => j !== i))}>Xóa câu</button>
           </div>
           <textarea className={`${field} w-full py-2`} aria-label="Nội dung câu hỏi" placeholder="Nội dung câu hỏi" maxLength={500} value={q.prompt} onChange={(e) => patch(i, { prompt: e.target.value })} />
+          <ImagePicker value={q.image} onChange={(image) => patch(i, { image })} />
           {q.options.map((option, k) => (
             <div key={k} className="flex items-center gap-2">
               {q.correct !== null && <input type="radio" name={q.id} aria-label={`Đáp án đúng: lựa chọn ${k + 1}`} checked={q.correct === k} onChange={() => patch(i, { correct: k })} />}

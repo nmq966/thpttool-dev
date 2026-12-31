@@ -12,4 +12,7 @@
 }
 body { @apply bg-bg font-sans text-ink antialiased; }
 .presenting [data-update-prompt] { display:none; }
+@keyframes toast { 0% { transform:translateX(110%); opacity:0 } 10%, 75% { transform:none; opacity:1 } 100% { opacity:0 } }
+.toast { animation: toast 2.8s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .toast { animation:none; } }
 :focus-visible { outline:2px solid var(--brand); outline-offset:2px; }

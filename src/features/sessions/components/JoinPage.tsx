@@ -65,12 +65,14 @@ function Play({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
       {s.status === 'open' && s.question && (sent ? <p className="text-2xl" role="status">✓ Đã nhận câu trả lời</p> : (
         <>
           <h1 className="text-xl font-semibold whitespace-pre-wrap">{s.question.prompt}</h1>
-          {s.question.options.map((option, k) => (
-            <button key={k} type="button" disabled={send.isPending} onClick={() => send.mutate({ index: s.index, k })}
-              className={cn('flex min-h-20 items-center gap-3 rounded-xl px-4 text-left text-xl text-white disabled:opacity-50', CHOICES[k].color)}>
-              <strong className="text-3xl">{CHOICES[k].letter}</strong><span aria-hidden>{CHOICES[k].shape}</span><span className="min-w-0 break-words">{option}</span>
-            </button>
-          ))}
+          <div className="grid grid-cols-2 gap-3">
+            {s.question.options.map((option, k) => (
+              <button key={k} type="button" disabled={send.isPending} onClick={() => send.mutate({ index: s.index, k })}
+                className={cn('flex min-h-40 min-w-0 flex-col items-center justify-center gap-2 rounded-xl p-3 text-lg text-white disabled:opacity-50', CHOICES[k].color)}>
+                <span aria-hidden className="text-5xl">{CHOICES[k].shape}</span><span className="w-full break-words">{option}</span>
+              </button>
+            ))}
+          </div>
           {send.isError && <p role="alert">⚠ {send.error.message}</p>}
         </>
       ))}
