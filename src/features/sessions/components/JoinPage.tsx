@@ -12,7 +12,7 @@ const field = 'min-h-12 w-full rounded-lg border border-line bg-surface px-4 tex
 type Seat = { token: string; session_id: string; code: string }
 
 function load(): Seat | null {
-  try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Seat | null } catch { return null }
+  try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Seat | null } catch { return null }
 }
 
 export function Component() {
@@ -20,9 +20,9 @@ export function Component() {
   const [seat, setSeat] = useState(() => { const s = load(); return s && (!fromUrl || s.code === fromUrl) ? s : null })
   const enter = useMutation({
     mutationFn: async (v: { code: string; name: string }) => ({ ...(await joinSession(v.code, v.name)), code: v.code }),
-    onSuccess: (next) => { setSeat(next); try { sessionStorage.setItem(KEY, JSON.stringify(next)) } catch { /* không lưu được thì thôi */ } },
+    onSuccess: (next) => { setSeat(next); try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* không lưu được thì thôi */ } },
   })
-  const leave = () => { setSeat(null); try { sessionStorage.removeItem(KEY) } catch { /* bỏ qua */ } }
+  const leave = () => { setSeat(null); try { localStorage.removeItem(KEY) } catch { /* bỏ qua */ } }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -68,7 +68,7 @@ function Play({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           {s.question.options.map((option, k) => (
             <button key={k} type="button" disabled={send.isPending} onClick={() => send.mutate({ index: s.index, k })}
               className={cn('flex min-h-20 items-center gap-3 rounded-xl px-4 text-left text-xl text-white disabled:opacity-50', CHOICES[k].color)}>
-              <span aria-hidden>{CHOICES[k].shape}</span>{option}
+              <strong className="text-3xl">{CHOICES[k].letter}</strong><span aria-hidden>{CHOICES[k].shape}</span><span className="min-w-0 break-words">{option}</span>
             </button>
           ))}
           {send.isError && <p role="alert">⚠ {send.error.message}</p>}

@@ -88,7 +88,7 @@ export function HostPage() {
           <div className="mt-auto grid gap-3 md:grid-cols-2">
             {q.options.map((option, k) => (
               <div key={k} className={cn('flex items-center gap-3 rounded-xl p-5 text-left text-2xl text-white', CHOICES[k].color, s.status === 'revealed' && q.correct !== null && q.correct !== k && 'opacity-40')}>
-                <span aria-hidden>{CHOICES[k].shape}</span><span className="flex-1">{option}</span>
+                <strong>{CHOICES[k].letter}</strong><span aria-hidden>{CHOICES[k].shape}</span><span className="flex-1">{option}</span>
                 {s.status === 'revealed' && <strong>{q.correct === k && '✓ '}{counts[k]}</strong>}
               </div>
             ))}

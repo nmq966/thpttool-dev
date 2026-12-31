@@ -46,6 +46,7 @@ describe('phiên hoạt động', () => {
     expect(await answer(token, 1)).toBe(false)
 
     await control(id, 'start')
+    await expect(join(code, 'Trễ')).rejects.toThrow('đã bắt đầu')
     expect((await state(token)).question).toEqual({ prompt: 'P', options: ['a', 'b'] })
     expect(await answer(token, 5)).toBe(false)
     expect(await answer(token, 1)).toBe(true)

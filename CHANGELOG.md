@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2 – Sửa phiên trực tiếp
+- Migration 202612300009: không nhận người mới sau khi bắt đầu.
+- Nút trả lời có chữ A–D; điện thoại giữ chỗ khi đóng tab rồi mở lại.
+
 ## 0.6.1 – Đợt 5b: phiên trực tiếp
 - Migration 202612300008: phiên, người tham gia, câu trả lời; học sinh chỉ gọi 3 hàm SECURITY DEFINER.
 - Phòng chờ QR/mã, đếm ngược, công bố, Top 5, vinh danh; trang học sinh /#/join.
