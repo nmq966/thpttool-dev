@@ -1,11 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Code, Gamepad2, Image, Music, Palette, Trash2, Type, Video } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Gamepad2, Image, Music, Palette, Redo2, Trash2, Type, Undo2, Video } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ActivityBlockEditor } from '@/features/activities/components/ActivityBlockEditor'
-import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { ThemePanel } from '@/features/themes/components/ThemePanel'
 import { useThemes } from '@/features/themes/useThemes'
 import { liveLevel } from '@/features/themes/utils/live'
@@ -13,8 +12,11 @@ import { stable } from '@/features/themes/utils/overrides'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { cn } from '@/lib/utils/cn'
 import { getLesson, insertRow, LAYOUTS, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type LessonTree, type Section } from '../services/builder'
+import { parseFrame, type Frames } from '../utils/frame'
+import { History } from '../utils/history'
 import { useSavers } from '../utils/useSavers'
 import { BlockEditor } from './BlockEditor'
+import { Canvas, type CanvasHandle } from './Canvas'
 import { Filmstrip } from './Filmstrip'
 import { MediaBlockEditor } from './MediaBlockEditor'
 import { StyleBar } from './StyleBar'
@@ -39,6 +41,22 @@ function BuilderPage({ id }: { id: string }) {
   const key = ['lesson-builder', id]
   const lesson = useQuery({ queryKey: key, queryFn: () => getLesson(id), gcTime: 0, refetchOnWindowFocus: 'always' })
   const action = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
+  // Ghi vị trí lần lượt, chỉ tải lại khi hết hàng đợi để block không nhảy về chỗ cũ
+  const frameKey = ['frames', id]
+  const frames = useMutation({
+    mutationKey: frameKey, scope: { id: `frames:${id}` },
+    mutationFn: (next: Frames) => Promise.all(Object.entries(next).map(([blockKey, frame]) => updateRow('lesson_blocks', blockKey, { frame }))),
+    onSettled: () => client.isMutating({ mutationKey: frameKey }) === 1 ? client.invalidateQueries({ queryKey: key }) : undefined,
+  })
+  const framesPending = useIsMutating({ mutationKey: frameKey }) > 0
+  const [history] = useState(() => new History())
+  const canvas = useRef<CanvasHandle>(null)
+  const shortcuts = useRef<(e: KeyboardEvent) => void>(undefined)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => shortcuts.current?.(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const themes = useThemes()
   const store = useSavers()
   const [slideId, setSlideId] = useState<string>()
@@ -47,8 +65,8 @@ function BuilderPage({ id }: { id: string }) {
   const [overflow, setOverflow] = useState(false)
 
   const states = store.all().map((s) => s.status)
-  const dirty = states.some((s) => s !== 'saved')
-  const label = states.includes('conflict') ? 'Lỗi lưu: xung đột' : states.includes('error') ? 'Lỗi lưu' : dirty ? 'Đang lưu…' : 'Đã lưu'
+  const dirty = framesPending || states.some((s) => s !== 'saved')
+  const label = states.includes('conflict') ? 'Lỗi lưu: xung đột' : states.includes('error') || frames.isError ? 'Lỗi lưu' : dirty ? 'Đang lưu…' : 'Đã lưu'
 
   const blocker = useBlocker(dirty)
   useEffect(() => {
@@ -118,11 +136,84 @@ function BuilderPage({ id }: { id: string }) {
   }
   const index = block ? slide!.lesson_blocks.indexOf(block) : -1
 
+  const blocksOf = () => client.getQueryData<LessonTree>(key)!.lesson_sections.flatMap((s) => s.lesson_slides).flatMap((s) => s.lesson_blocks)
+  const writeFrames = (next: Frames) => {
+    const resolved = Object.fromEntries(Object.entries(next).map(([k, v]) => [history.resolve(k), v]))
+    void client.cancelQueries({ queryKey: key })
+    const tree = structuredClone(client.getQueryData<LessonTree>(key)!)
+    tree.lesson_sections.forEach((s) => s.lesson_slides.forEach((sl) => sl.lesson_blocks.forEach((b) => { if (b.id in resolved) b.frame = resolved[b.id] })))
+    client.setQueryData(key, tree)
+    frames.mutate(resolved)
+  }
+  /** Lưu vị trí mới và ghi lại để hoàn tác */
+  const commit = (next: Frames, group?: string) => {
+    const old = new Map(blocksOf().map((b) => [b.id, parseFrame(b.frame)]))
+    const after = Object.fromEntries(Object.entries(next).filter(([k, v]) => stable(old.get(k) ?? null) !== stable(v)))
+    if (Object.keys(after).length === 0) return
+    const before = Object.fromEntries(Object.keys(after).map((k) => [k, old.get(k) ?? null]))
+    const at = slide!.id
+    history.push({ group, undo: () => { setSlideId(at); writeFrames(before) }, redo: () => { setSlideId(at); writeFrames(after) } })
+    writeFrames(after)
+  }
+  const free = !!slide?.lesson_blocks.some((b) => parseFrame(b.frame))
+  const center = (axis: 'x' | 'y') => {
+    const all = canvas.current!.measure()
+    const f = all[block!.id]
+    commit({ ...all, [block!.id]: axis === 'x' ? { ...f, x: (100 - f.w) / 2 } : { ...f, y: Math.max(0, (100 - f.h) / 2) } })
+  }
+  const removeBlock = (target: Block) => {
+    const at = slide!.id
+    const row = {
+      slide_id: at, type: target.type, position: target.position, asset_id: target.asset_id, frame: parseFrame(target.frame),
+      content: isText(target.type) ? { text: store.get(target).text } : target.content,
+      style: isText(target.type) ? JSON.parse(styleSaver(target).text) : target.style,
+    }
+    const remove = (blockKey: string) => run(async () => { await removeRow('lesson_blocks', blockKey); drop([{ ...target, id: blockKey }]) })
+    let current = history.resolve(target.id)
+    history.push({
+      undo: () => run(async () => {
+        const restored = await insertRow('lesson_blocks', row)
+        history.rename(current, restored)
+        current = restored
+        setSlideId(at)
+        setBlockId(restored)
+      }),
+      redo: () => remove(current),
+    })
+    remove(current)
+    setBlockId(undefined)
+  }
+  shortcuts.current = (e) => {
+    if ((e.target as HTMLElement).closest('input, textarea, select')) return
+    const command = e.ctrlKey || e.metaKey
+    const letter = e.key.toLowerCase()
+    if (command && (letter === 'z' || letter === 'y')) {
+      e.preventDefault()
+      if (busy) return
+      if (letter === 'y' || e.shiftKey) history.redo()
+      else history.undo()
+      return
+    }
+    if (command || !block) return
+    if (e.key === 'Escape') return setBlockId(undefined)
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !busy) { e.preventDefault(); return removeBlock(block) }
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+    if (!move) return
+    e.preventDefault()
+    const all = canvas.current!.measure()
+    const f = all[block.id]
+    const size = e.shiftKey ? 5 : 0.5
+    const limit = (v: number, span: number) => Math.min(Math.max(0, 100 - span), Math.max(0, v))
+    commit({ ...all, [block.id]: { ...f, x: limit(f.x + move[0] * size, f.w), y: limit(f.y + move[1] * size, f.h) } }, `nudge:${block.id}`)
+  }
+
   return (
     <main className="flex h-dvh flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-3 py-2">
         <Link to="/lessons" aria-label="Về danh sách bài giảng" className={icon}><ArrowLeft size={18} /></Link>
         <h1 className="mr-auto truncate font-semibold">Bài {data.number}. {data.title}</h1>
+        <button type="button" className={icon} aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" disabled={busy || !history.canUndo} onClick={() => history.undo()}><Undo2 size={16} /></button>
+        <button type="button" className={icon} aria-label="Làm lại" title="Làm lại (Ctrl+Y)" disabled={busy || !history.canRedo} onClick={() => history.redo()}><Redo2 size={16} /></button>
         <span role="status" className="text-sm text-muted">{label}</span>
         <button type="button" className="text-sm underline disabled:opacity-40" disabled={!dirty} onClick={() => void store.flush()}>Lưu ngay</button>
         <Link to="preview" relative="path" className="text-sm underline">Xem trước</Link>
@@ -154,27 +245,33 @@ function BuilderPage({ id }: { id: string }) {
               <>
                 <strong>{TOOLS[block.type][0]}</strong>
                 {isText(block.type) && <div className="[&>div]:mb-0"><StyleBar key={block.id} saver={styleSaver(block)} fallbackColor={theme.colors.text} /></div>}
-                <button type="button" className={icon} aria-label="Đưa block lên" disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} /></button>
-                <button type="button" className={icon} aria-label="Đưa block xuống" disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} /></button>
-                <button type="button" className={icon} aria-label="Xóa block" disabled={busy} onClick={() => window.confirm('Xóa block này?') && run(async () => { await removeRow('lesson_blocks', block.id); drop([block]) })}><Trash2 size={16} /></button>
+                <button type="button" className={icon} aria-label={free ? 'Đưa ra sau' : 'Đưa block lên'} title={free ? 'Đưa ra sau' : 'Đưa lên'} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} /></button>
+                <button type="button" className={icon} aria-label={free ? 'Đưa lên trước' : 'Đưa block xuống'} title={free ? 'Đưa lên trước' : 'Đưa xuống'} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} /></button>
+                <button type="button" className={icon} aria-label="Căn giữa theo chiều ngang" title="Căn giữa ngang" onClick={() => center('x')}><AlignCenterVertical size={16} /></button>
+                <button type="button" className={icon} aria-label="Căn giữa theo chiều dọc" title="Căn giữa dọc" onClick={() => center('y')}><AlignCenterHorizontal size={16} /></button>
+                <button type="button" className={icon} aria-label="Xóa block" title="Xóa (Delete)" disabled={busy} onClick={() => removeBlock(block)}><Trash2 size={16} /></button>
               </>
             ) : slide && (
               <>
-                <label>Bố cục <select className="min-h-9 rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
-                  onChange={(e) => { const layout = e.target.value; optimistic((tree) => { slideIn(tree).layout = layout }, () => updateRow('lesson_slides', slide.id, { layout })) }}>
-                  {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
-                </select></label>
-                <button type="button" className="underline disabled:opacity-40" disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); drop(slide.lesson_blocks) })}>Xóa slide</button>
-                <span className="text-muted">Bấm vào nội dung trên slide để sửa.</span>
+                {free ? (
+                  <button type="button" className="underline" onClick={() => commit(Object.fromEntries(slide.lesson_blocks.map((b) => [b.id, null])))}>Về bố cục tự động</button>
+                ) : (
+                  <label>Bố cục <select className="min-h-9 rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
+                    onChange={(e) => { const layout = e.target.value; optimistic((tree) => { slideIn(tree).layout = layout }, () => updateRow('lesson_slides', slide.id, { layout })) }}>
+                    {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
+                  </select></label>
+                )}
+                <button type="button" className="underline disabled:opacity-40" disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); history.clear(); drop(slide.lesson_blocks) })}>Xóa slide</button>
+                <span className="text-muted">Bấm để sửa, kéo để di chuyển.</span>
               </>
             )}
           </div>
-          {action.isError && <p role="alert" className="px-3 py-1 text-sm">⚠ {action.error.message}</p>}
+          {(action.error ?? frames.error) && <p role="alert" className="px-3 py-1 text-sm">⚠ {(action.error ?? frames.error)!.message}</p>}
           {overflow && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung dài quá khung slide. Nên tách sang slide mới.</p>}
           {/* Bấm vùng trống ngoài slide để bỏ chọn */}
           <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4 [container-type:size]" onClick={(e) => e.target === e.currentTarget && setBlockId(undefined)}>
             {slide && section ? (
-              <SlideRenderer className="w-[min(100cqw,calc(100cqh*16/9))] overflow-hidden rounded-xl shadow-lg" layout={slide.layout} theme={theme} onOverflow={setOverflow}
+              <Canvas key={slide.id} ref={canvas} onCommit={commit} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
                 selectedId={block?.id} onSelect={select}
                 blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text }, style: JSON.parse(styleSaver(b).text) } : b))} />
             ) : <p className="text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
@@ -187,7 +284,7 @@ function BuilderPage({ id }: { id: string }) {
         onAddSection={() => run(() => insertRow('lesson_sections', { lesson_id: id, title: 'Phần mới', position: nextPosition(sections) }))}
         onRename={(target, title) => run(() => updateRow('lesson_sections', target.id, { title }))}
         onMoveSection={(at, step) => optimistic((tree) => swap(tree.lesson_sections, at, step), () => move('lesson_sections', sections, at, step))}
-        onRemoveSection={(target) => run(async () => { await removeRow('lesson_sections', target.id); drop(target.lesson_slides.flatMap((s) => s.lesson_blocks)) })} />
+        onRemoveSection={(target) => run(async () => { await removeRow('lesson_sections', target.id); history.clear(); drop(target.lesson_slides.flatMap((s) => s.lesson_blocks)) })} />
     </main>
   )
 }

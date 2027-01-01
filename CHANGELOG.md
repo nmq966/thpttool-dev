@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 – Builder B2
+- Kéo để di chuyển, kéo nút để đổi cỡ (góc của chữ phóng cả cỡ chữ); đường căn tự hít, giữ Alt để tắt.
+- Căn giữa ngang/dọc, phím mũi tên nhích (Shift nhích xa), Delete xóa, "Về bố cục tự động".
+- Hoàn tác/làm lại (Ctrl+Z, Ctrl+Y) cho vị trí, cỡ và xóa block. Không đổi database.
+
 ## 0.7.1 – Tối ưu màn soạn
 - Hình thu nhỏ chỉ vẽ lại khi đổi; đo cỡ chữ ít hơn.
 - Đổi thứ tự, bố cục hiện ngay, lưu ngầm.

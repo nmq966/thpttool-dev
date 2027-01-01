@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { LAYOUTS, type Block } from '@/features/lesson-builder/services/builder'
 import { MediaView } from '@/features/lesson-builder/components/MediaView'
 import { cn } from '@/lib/utils/cn'
+import { BASE_FONT, DEFAULT_FRAME, parseFrame } from '@/features/lesson-builder/utils/frame'
 import { Backdrop } from './Backdrop'
 import { styleCss } from '@/features/lesson-builder/utils/style'
 import { groupVisual } from '../utils/group'
@@ -12,8 +13,10 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
   theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onSelect?: (id: string) => void; selectedId?: string; thumbnail?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  // Có ít nhất một block được đặt vị trí thì cả slide chuyển sang bố cục tự do
+  const free = blocks.some((b) => parseFrame(b.frame))
   // Chỉ đo lại cỡ chữ khi thứ ảnh hưởng đến kích thước thay đổi
-  const signature = JSON.stringify([layout, theme.typography, theme.layout, theme.frame.borderWidth, blocks.map((b) => [b.id, b.type, b.content, b.style, b.asset_id])])
+  const signature = JSON.stringify([layout, theme.typography, theme.layout, theme.frame.borderWidth, blocks.map((b) => [b.id, b.type, b.content, b.style, b.asset_id, b.frame])])
   useLayoutEffect(() => {
     const el = ref.current!
     const fit = () => {
@@ -33,18 +36,24 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
         onOverflow?.(overflows(low / 10))
       } else onOverflow?.(false)
     }
-    fit()
-    const observer = new ResizeObserver(fit)
+    // Bố cục tự do: cỡ chữ cố định, chỉ cảnh báo khi block lòi ra ngoài
+    const place = () => {
+      el.style.fontSize = `${(el.clientWidth * BASE_FONT * theme.typography.scale) / 100}px`
+      onOverflow?.([...el.children].some((c) => (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight > el.clientHeight + 1))
+    }
+    const apply = free ? place : fit
+    apply()
+    const observer = new ResizeObserver(apply)
     observer.observe(el)
-    void document.fonts.ready.then(fit)
+    void document.fonts.ready.then(apply)
     return () => observer.disconnect()
   }, [signature, onOverflow]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đang soạn: bấm để chọn; block rỗng có chữ gợi ý để bấm được
-  const mark = (b: Block) => (onSelect ? {
+  const mark = (b: Block) => ({ ...(!free && { 'data-block': b.id }), ...(onSelect && {
     onClick: () => onSelect(b.id), 'data-selected': b.id === selectedId, role: 'button', tabIndex: 0,
     onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && onSelect(b.id),
-  } : {})
+  }) })
   const empty = onSelect ? 'Bấm để nhập nội dung' : ''
   const renderBlock = (b: Block) => b.type === 'activity' ? (
     // Không hiện câu hỏi và đáp án trên slide
@@ -55,7 +64,7 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
     </div>
   ) : b.type !== 'text' && b.type !== 'code' ? (
                 // Ảnh, video lấy phần chỗ còn trống; chữ và code không bị ép nhỏ
-                <div key={b.id} {...mark(b)} className={cn('block-item min-w-0', onSelect && '[&_*]:pointer-events-none', b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
+                <div key={b.id} {...mark(b)} className={cn('block-item min-w-0', onSelect && '[&_*]:pointer-events-none', free ? 'size-full' : b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
                   {thumbnail ? <div className="grid place-items-center rounded border border-current opacity-60">▦</div> : <MediaView block={b} />}
                 </div>
               ) : b.type === 'code'
@@ -63,16 +72,26 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
                 style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code], ...styleCss(b.style, 0.85) }}>{b.content.text || empty}</pre>
             : <p key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 whitespace-pre-wrap break-words" style={styleCss(b.style)}>{b.content.text || empty}</p>
 
+  const place = (b: Block) => {
+    const f = parseFrame(b.frame) ?? DEFAULT_FRAME
+    const sized = b.type === 'image' || b.type === 'video'
+    return (
+      <div key={b.id} data-block={b.id} className="absolute flex flex-col" style={{ left: `${f.x}%`, top: `${f.y}%`, width: `${f.w}%`, height: sized ? `${f.h}%` : undefined, fontSize: `${(f.fs ?? BASE_FONT) / BASE_FONT}em` }}>
+        {renderBlock(b)}
+      </div>
+    )
+  }
+
   return (
     <div onClick={(e) => !(e.target as HTMLElement).closest('a, button, video, audio, iframe') && onClick?.()} className={cn('relative isolate aspect-video', className)} style={{ containerType: 'inline-size' }}>
       {!bare && <Backdrop theme={theme} />}
       <div className="size-full p-[2.5cqw]">
-        <div ref={ref} className={cn('size-full overflow-auto [scrollbar-width:none]', (LAYOUTS[layout] ?? LAYOUTS.default).className)}
+        <div ref={ref} data-stage className={cn('size-full [scrollbar-width:none]', free ? 'relative overflow-hidden' : ['overflow-auto', (LAYOUTS[layout] ?? LAYOUTS.default).className])}
           style={{
             ...frameCss(theme), ...((plain || thumbnail) && { backdropFilter: undefined, boxShadow: undefined }), color: theme.colors.text, fontFamily: FONTS[theme.typography.body], lineHeight: theme.typography.lineHeight,
             padding: `${theme.layout.padding}cqw`, gap: `${theme.layout.gap}cqw`, textAlign: layout === 'center' ? 'center' : theme.layout.align,
           }}>
-          {(layout === 'columns' ? blocks.map((b) => [b]) : groupVisual(blocks)).map((row) => row.length === 1 ? renderBlock(row[0]) : (
+          {free ? blocks.map(place) : (layout === 'columns' ? blocks.map((b) => [b]) : groupVisual(blocks)).map((row) => row.length === 1 ? renderBlock(row[0]) : (
             <div key={row[0].id} className="flex min-h-[14cqw] min-w-0 flex-[1_1_0] gap-[inherit]">{row.map(renderBlock)}</div>
           ))}
         </div>
