@@ -1,25 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Code, Gamepad2, Image, Music, Palette, Trash2, Type, Video } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { cn } from '@/lib/utils/cn'
-import { getLesson, LAYOUTS, insertRow, move, nextPosition, removeRow, updateRow, writeStyle, type Block } from '../services/builder'
-import { useSavers } from '../utils/useSavers'
+import { ActivityBlockEditor } from '@/features/activities/components/ActivityBlockEditor'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { ThemePanel } from '@/features/themes/components/ThemePanel'
 import { useThemes } from '@/features/themes/useThemes'
-import { stable } from '@/features/themes/utils/overrides'
 import { liveLevel } from '@/features/themes/utils/live'
+import { stable } from '@/features/themes/utils/overrides'
 import { resolveTheme } from '@/features/themes/utils/theme'
+import { cn } from '@/lib/utils/cn'
+import { getLesson, insertRow, LAYOUTS, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type Section } from '../services/builder'
+import { useSavers } from '../utils/useSavers'
+import { BlockEditor } from './BlockEditor'
+import { Filmstrip } from './Filmstrip'
 import { MediaBlockEditor } from './MediaBlockEditor'
 import { StyleBar } from './StyleBar'
-import { ActivityBlockEditor } from '@/features/activities/components/ActivityBlockEditor'
-import { BlockEditor } from './BlockEditor'
-import { Controls } from './Controls'
 
-const NAMES = { text: 'Văn bản', code: 'Code', image: 'Ảnh', video: 'Video', audio: 'Âm thanh', activity: 'Hoạt động' }
+const TOOLS = { text: ['Chữ', Type], code: ['Code', Code], image: ['Ảnh', Image], video: ['Video', Video], audio: ['Âm thanh', Music], activity: ['Hoạt động', Gamepad2] } as const
 const isText = (type: string) => type === 'text' || type === 'code'
+const tool = 'flex w-full flex-col items-center gap-1 rounded-lg p-2 text-xs hover:bg-brand-soft disabled:opacity-40'
+const icon = 'grid size-9 place-items-center rounded-lg border border-line disabled:opacity-40'
 
 export function BuilderRoute() {
   const { lessonId } = useParams()
@@ -33,8 +36,10 @@ function BuilderPage({ id }: { id: string }) {
   const action = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
   const themes = useThemes()
   const store = useSavers()
-  const [overflow, setOverflow] = useState(false)
   const [slideId, setSlideId] = useState<string>()
+  const [blockId, setBlockId] = useState<string>()
+  const [showTheme, setShowTheme] = useState(false)
+  const [overflow, setOverflow] = useState(false)
 
   const states = store.all().map((s) => s.status)
   const dirty = states.some((s) => s !== 'saved')
@@ -54,17 +59,21 @@ function BuilderPage({ id }: { id: string }) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+  const select = useCallback((next: string) => { setBlockId(next); setShowTheme(false) }, [])
 
-  if (!lesson.data) return lesson.isError ? (
-    <Card role="alert"><p className="mb-3">⚠ Không tải được bài: {lesson.error.message}</p><Button onClick={() => void lesson.refetch()}>Thử lại</Button></Card>
-  ) : <p className="text-muted">Đang tải…</p>
+  if (!lesson.data) return (
+    <main className="p-8">{lesson.isError ? <Card role="alert"><p className="mb-3">⚠ Không tải được bài: {lesson.error.message}</p><Button onClick={() => void lesson.refetch()}>Thử lại</Button></Card>
+      : <p className="text-muted">Đang tải…</p>}</main>
+  )
 
-  const sections = lesson.data.lesson_sections
+  const data = lesson.data
+  const sections = data.lesson_sections
   const slides = sections.flatMap((s) => s.lesson_slides)
   const slide = slides.find((s) => s.id === slideId) ?? slides[0]
   const section = sections.find((s) => s.lesson_slides.some((sl) => sl.id === slide?.id))
-  const levels = slide && section ? [liveLevel(store, 'lessons', id, lesson.data), liveLevel(store, 'lesson_sections', section.id, section), liveLevel(store, 'lesson_slides', slide.id, slide)] : []
-  const rows = [lesson.data, section, slide]
+  const block = slide?.lesson_blocks.find((b) => b.id === blockId)
+  const levels = slide && section ? [liveLevel(store, 'lessons', id, data), liveLevel(store, 'lesson_sections', section.id, section), liveLevel(store, 'lesson_slides', slide.id, slide)] : []
+  const rows = [data, section, slide]
   levels.forEach((l, i) => { const row = rows[i]!; queueMicrotask(() => l.saver.sync({ text: stable(row.theme_overrides), version: row.updated_at })) })
   const styleSaver = (b: Block) => {
     const snapshot = { text: stable(b.style ?? {}), version: b.updated_at }
@@ -74,104 +83,91 @@ function BuilderPage({ id }: { id: string }) {
   }
   const busy = action.isPending
   const run = action.mutate
-  const addSlide = (sectionId: string, position: number) =>
-    run(async () => setSlideId(await insertRow('lesson_slides', { section_id: sectionId, position })))
+  const refresh = () => client.invalidateQueries({ queryKey: key })
+  const theme = resolveTheme(levels, themes.data ?? [])
+  const drop = (blocks: Block[]) => blocks.forEach((b) => { store.drop(b.id); store.drop(`style:${b.id}`) })
+
+  const addBlock = (type: keyof typeof TOOLS) => run(async () =>
+    select(await insertRow('lesson_blocks', { slide_id: slide!.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide!.lesson_blocks) })))
+  const moveSlide = (moved: string, target: Section, index: number) => run(async () => {
+    const list = target.lesson_slides.map((s) => s.id)
+    const from = list.indexOf(moved)
+    if (from >= 0) list.splice(from, 1)
+    list.splice(index, 0, moved)
+    for (const [position, slideKey] of list.entries()) await updateRow('lesson_slides', slideKey, { section_id: target.id, position })
+  })
+  const index = block ? slide!.lesson_blocks.indexOf(block) : -1
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link to="/lessons" className="text-sm text-brand underline">← Bài giảng</Link>
-        <h1 className="mr-auto text-xl font-semibold">Bài {lesson.data.number}. {lesson.data.title}</h1>
+    <main className="flex h-dvh flex-col">
+      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-3 py-2">
+        <Link to="/lessons" aria-label="Về danh sách bài giảng" className={icon}><ArrowLeft size={18} /></Link>
+        <h1 className="mr-auto truncate font-semibold">Bài {data.number}. {data.title}</h1>
         <span role="status" className="text-sm text-muted">{label}</span>
-        <Link to={`/lessons/${id}/preview`} className="text-sm text-brand underline">Xem trước</Link>
-        <Link to={`/present/${id}?slide=${slide?.id ?? ''}`} className="text-sm font-semibold text-brand underline">Trình chiếu</Link>
-        <Button onClick={() => void store.flush()} disabled={!dirty}>Lưu ngay</Button>
-      </div>
-      {action.isError && <p role="alert" className="text-sm">⚠ {action.error.message}</p>}
-      <div className="grid items-start gap-4 lg:grid-cols-[14rem_1fr] xl:grid-cols-[14rem_1fr_20rem]">
-        <Card className="space-y-4 p-3">
-          {sections.map((sec, i) => (
-            <div key={sec.id}>
-              <div className="flex gap-1">
-                <input className="min-w-0 flex-1 rounded border border-line bg-bg px-2 text-sm font-semibold" aria-label="Tên section"
-                  key={sec.title} defaultValue={sec.title}
-                  onBlur={(e) => e.target.value !== sec.title && run(() => updateRow('lesson_sections', sec.id, { title: e.target.value }))} />
-                <Controls name={`section ${sec.title}`} index={i} count={sections.length} busy={busy}
-                  onMove={(step) => run(() => move('lesson_sections', sections, i, step))}
-                  onDelete={() => run(async () => {
-                    await removeRow('lesson_sections', sec.id)
-                    sec.lesson_slides.flatMap((s) => s.lesson_blocks).forEach((b) => { store.drop(b.id); store.drop(`style:${b.id}`) })
-                  })} />
-              </div>
-              {sec.lesson_slides.map((s, j) => (
-                <div key={s.id} className="mt-1 flex items-center pl-3">
-                  <button type="button" aria-current={s.id === slide?.id} onClick={() => setSlideId(s.id)}
-                    className={cn('min-h-8 flex-1 rounded px-2 text-left text-sm', s.id === slide?.id && 'bg-brand-soft font-semibold')}>Slide {j + 1}</button>
-                  <Controls name={`slide ${j + 1}`} index={j} count={sec.lesson_slides.length} busy={busy}
-                    onMove={(step) => run(() => move('lesson_slides', sec.lesson_slides, j, step))}
-                    onDelete={() => run(async () => {
-                      await removeRow('lesson_slides', s.id)
-                      s.lesson_blocks.forEach((b) => { store.drop(b.id); store.drop(`style:${b.id}`) })
-                    })} />
-                </div>
-              ))}
-              <button type="button" className="mt-1 pl-5 text-sm text-brand underline" disabled={busy}
-                onClick={() => addSlide(sec.id, nextPosition(sec.lesson_slides))}>+ Slide</button>
-            </div>
-          ))}
-          <Button disabled={busy} onClick={() => run(() => insertRow('lesson_sections', { lesson_id: id, title: 'Phần mới', position: nextPosition(sections) }))}>+ Section</Button>
-        </Card>
-        <div className="min-w-0 space-y-4">
-        {slide && section && (
-          <>
-            {overflow && <p role="alert" className="text-sm">⚠ Nội dung dài quá khung slide, phần dưới bị khuất. Nên tách sang slide mới.</p>}
-            <SlideRenderer className="w-full overflow-hidden rounded-xl" onOverflow={setOverflow} layout={slide.layout}
-              theme={resolveTheme(levels, themes.data ?? [])}
-              blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text }, style: JSON.parse(styleSaver(b).text) } : b))} />
-          </>
-        )}
-        <Card className="min-w-0 space-y-4">
-          {!slide ? <p className="text-muted">Thêm section rồi thêm slide để bắt đầu soạn.</p> : (
-            <>
-              <label className="block text-sm">Bố cục{' '}
-                <select className="min-h-10 rounded-lg border border-line bg-bg px-3" value={slide.layout} disabled={busy}
-                  onChange={(e) => { const layout = e.target.value; run(() => updateRow('lesson_slides', slide.id, { layout })) }}>
-                  {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
-                </select>
-              </label>
-              {slide.lesson_blocks.length === 0 && <p className="text-muted">Slide này chưa có nội dung.</p>}
-              {slide.lesson_blocks.map((b, i) => (
-                <div key={b.id}>
-                  <div className="mb-1 flex items-center justify-between text-sm text-muted">
-                    <span>{NAMES[b.type]}</span>
-                    <Controls name={`block ${i + 1}`} index={i} count={slide.lesson_blocks.length} busy={busy}
-                      onMove={(step) => run(() => move('lesson_blocks', slide.lesson_blocks, i, step))}
-                      onDelete={() => run(async () => { await removeRow('lesson_blocks', b.id); store.drop(b.id); store.drop(`style:${b.id}`) })} />
-                  </div>
-                  {isText(b.type) && <StyleBar saver={styleSaver(b)} fallbackColor={resolveTheme(levels, themes.data ?? []).colors.text} />}
-                  {isText(b.type) ? <BlockEditor block={b} store={store} />
-                    : b.type === 'activity' ? <ActivityBlockEditor block={b} onSaved={() => client.invalidateQueries({ queryKey: key })} />
-                    : <MediaBlockEditor block={b} onSaved={() => client.invalidateQueries({ queryKey: key })} />}
-                </div>
-              ))}
-              <div className="flex flex-wrap gap-2">
-                {(Object.keys(NAMES) as (keyof typeof NAMES)[]).map((type) => (
-                  <Button key={type} disabled={busy} onClick={() => run(() => insertRow('lesson_blocks', { slide_id: slide.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide.lesson_blocks) }))}>
-                    + {NAMES[type]}
-                  </Button>
-                ))}
-              </div>
-            </>
-          )}
-        </Card>
-        </div>
-        {slide && section && (
-          <aside className="lg:col-start-2 xl:sticky xl:top-4 xl:col-start-3 xl:max-h-[calc(100dvh-2rem)] xl:overflow-auto">
-            {themes.isError ? <p role="alert" className="text-sm">⚠ Không tải được theme: {themes.error.message}</p>
-              : themes.data && <ThemePanel lessonId={id} lesson={lesson.data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />}
+        <button type="button" className="text-sm underline disabled:opacity-40" disabled={!dirty} onClick={() => void store.flush()}>Lưu ngay</button>
+        <Link to="preview" relative="path" className="text-sm underline">Xem trước</Link>
+        <Link to={`/present/${id}?slide=${slide?.id ?? ''}`} className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-surface">Trình chiếu</Link>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <nav aria-label="Thêm vào slide" className="w-20 shrink-0 space-y-1 overflow-auto border-r border-line bg-surface p-1">
+          {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((type) => {
+            const [name, Icon] = TOOLS[type]
+            return <button key={type} type="button" className={tool} disabled={busy || !slide} onClick={() => addBlock(type)}><Icon size={22} />{name}</button>
+          })}
+          <button type="button" className={cn(tool, showTheme && 'bg-brand-soft')} aria-pressed={showTheme} disabled={!slide} onClick={() => setShowTheme((v) => !v)}><Palette size={22} />Giao diện</button>
+        </nav>
+
+        {slide && section && (showTheme || block) && (
+          <aside className="w-80 shrink-0 space-y-3 overflow-auto border-r border-line bg-surface p-3">
+            {showTheme ? (themes.data ? <ThemePanel lessonId={id} lesson={data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />
+              : <p className="text-sm">{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>)
+              : block && (isText(block.type) ? <BlockEditor key={block.id} block={block} store={store} />
+                : block.type === 'activity' ? <ActivityBlockEditor key={block.id} block={block} onSaved={refresh} />
+                : <MediaBlockEditor key={block.id} block={block} onSaved={refresh} />)}
           </aside>
         )}
+
+        <section aria-label="Slide đang soạn" className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-14 flex-wrap items-center gap-3 border-b border-line px-3 py-2 text-sm">
+            {block ? (
+              <>
+                <strong>{TOOLS[block.type][0]}</strong>
+                {isText(block.type) && <div className="[&>div]:mb-0"><StyleBar key={block.id} saver={styleSaver(block)} fallbackColor={theme.colors.text} /></div>}
+                <button type="button" className={icon} aria-label="Đưa block lên" disabled={busy || index === 0} onClick={() => run(() => move('lesson_blocks', slide.lesson_blocks, index, -1))}><ArrowUp size={16} /></button>
+                <button type="button" className={icon} aria-label="Đưa block xuống" disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => run(() => move('lesson_blocks', slide.lesson_blocks, index, 1))}><ArrowDown size={16} /></button>
+                <button type="button" className={icon} aria-label="Xóa block" disabled={busy} onClick={() => window.confirm('Xóa block này?') && run(async () => { await removeRow('lesson_blocks', block.id); drop([block]) })}><Trash2 size={16} /></button>
+              </>
+            ) : slide && (
+              <>
+                <label>Bố cục <select className="min-h-9 rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
+                  onChange={(e) => { const layout = e.target.value; run(() => updateRow('lesson_slides', slide.id, { layout })) }}>
+                  {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
+                </select></label>
+                <button type="button" className="underline disabled:opacity-40" disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); drop(slide.lesson_blocks) })}>Xóa slide</button>
+                <span className="text-muted">Bấm vào nội dung trên slide để sửa.</span>
+              </>
+            )}
+          </div>
+          {action.isError && <p role="alert" className="px-3 py-1 text-sm">⚠ {action.error.message}</p>}
+          {overflow && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung dài quá khung slide. Nên tách sang slide mới.</p>}
+          {/* Bấm vùng trống ngoài slide để bỏ chọn */}
+          <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4 [container-type:size]" onClick={(e) => e.target === e.currentTarget && setBlockId(undefined)}>
+            {slide && section ? (
+              <SlideRenderer className="w-[min(100cqw,calc(100cqh*16/9))] overflow-hidden rounded-xl shadow-lg" layout={slide.layout} theme={theme} onOverflow={setOverflow}
+                selectedId={block?.id} onSelect={select}
+                blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text }, style: JSON.parse(styleSaver(b).text) } : b))} />
+            ) : <p className="text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
+          </div>
+        </section>
       </div>
-    </div>
+
+      <Filmstrip lesson={data} themes={themes.data ?? []} currentId={slide?.id} busy={busy} onSelect={(next) => { setSlideId(next); setBlockId(undefined) }} onDrop={moveSlide}
+        onAddSlide={(target) => run(async () => { setSlideId(await insertRow('lesson_slides', { section_id: target.id, position: nextPosition(target.lesson_slides) })); setBlockId(undefined) })}
+        onAddSection={() => run(() => insertRow('lesson_sections', { lesson_id: id, title: 'Phần mới', position: nextPosition(sections) }))}
+        onRename={(target, title) => run(() => updateRow('lesson_sections', target.id, { title }))}
+        onMoveSection={(at, step) => run(() => move('lesson_sections', sections, at, step))}
+        onRemoveSection={(target) => run(async () => { await removeRow('lesson_sections', target.id); drop(target.lesson_slides.flatMap((s) => s.lesson_blocks)) })} />
+    </main>
   )
 }

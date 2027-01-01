@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 – Builder B1
+- Màn soạn toàn trang: thanh công cụ trái, slide giữa, thanh định dạng trên, dải slide dưới.
+- Bấm chọn block trên slide; kéo hình thu nhỏ để đổi thứ tự slide. Không đổi database.
+
 ## 0.6.5 – Hoàn thiện trò chơi
 - Đếm ngược cho mọi chuyển cảnh; bắt đầu, bỏ qua, kết thúc, sang câu báo trước 3 giây (hủy được).
 - Đáp án và thống kê chung một biểu đồ cột; đồng hồ câu hỏi lớn; điện thoại chỉ hiện hình.

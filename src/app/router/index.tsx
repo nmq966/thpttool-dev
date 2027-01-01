@@ -19,6 +19,7 @@ export const router = createHashRouter([
     element: <RequireAuth />,
     errorElement: <RouteError />,
     children: [
+      { path: '/lessons/:lessonId', element: <BuilderRoute /> },
       { path: '/present/:lessonId', element: <PresentPage /> },
       { path: '/host/:sessionId', element: <HostPage /> },
       {
@@ -26,7 +27,6 @@ export const router = createHashRouter([
         children: [
           { path: '/', element: <DashboardPage /> },
           { path: '/lessons', element: <LessonsPage /> },
-          { path: '/lessons/:lessonId', element: <BuilderRoute /> },
           { path: '/lessons/:lessonId/preview', element: <PreviewPage /> },
           { path: '/media', element: <MediaPage /> },
           { path: '/activities', element: <ActivitiesPage /> },

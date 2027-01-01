@@ -8,8 +8,8 @@ import { groupVisual } from '../utils/group'
 import { FONTS, frameCss, type Theme } from '../utils/theme'
 
 /** Dùng chung cho soạn bài, xem trước và trình chiếu. Chữ tự thu nhỏ khi nội dung dài. */
-export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, className, onClick, onOverflow }: {
-  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
+export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onSelect, selectedId, thumbnail, className, onClick, onOverflow }: {
+  theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onSelect?: (id: string) => void; selectedId?: string; thumbnail?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -28,22 +28,28 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, cla
     return () => observer.disconnect()
   })
 
+  // Đang soạn: bấm để chọn; block rỗng có chữ gợi ý để bấm được
+  const mark = (b: Block) => (onSelect ? {
+    onClick: () => onSelect(b.id), 'data-selected': b.id === selectedId, role: 'button', tabIndex: 0,
+    onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && onSelect(b.id),
+  } : {})
+  const empty = onSelect ? 'Bấm để nhập nội dung' : ''
   const renderBlock = (b: Block) => b.type === 'activity' ? (
     // Không hiện câu hỏi và đáp án trên slide
-    <div key={b.id} className="min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent }}>
+    <div key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent }}>
       <p className="font-semibold">🎮 {b.content.title ?? 'Chưa chọn hoạt động'}</p>
       {b.content.questions && <p className="text-[0.8em] opacity-80">{b.content.questions.length} câu hỏi</p>}
       {onStart && b.content.questions && <button type="button" className="mt-[0.5em] rounded-lg border-2 px-[1em] py-[0.3em] font-semibold" style={{ borderColor: theme.colors.accent }} onClick={() => onStart(b)}>▶ Bắt đầu</button>}
     </div>
   ) : b.type !== 'text' && b.type !== 'code' ? (
                 // Ảnh, video lấy phần chỗ còn trống; chữ và code không bị ép nhỏ
-                <div key={b.id} className={cn('min-w-0', b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
-                  <MediaView block={b} />
+                <div key={b.id} {...mark(b)} className={cn('block-item min-w-0', onSelect && '[&_*]:pointer-events-none', b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
+                  {thumbnail ? <div className="grid place-items-center rounded border border-current opacity-60">▦</div> : <MediaView block={b} />}
                 </div>
               ) : b.type === 'code'
-            ? <pre key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[#eef0ff]"
-                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code], ...styleCss(b.style, 0.85) }}>{b.content.text}</pre>
-            : <p key={b.id} className="min-w-0 shrink-0 whitespace-pre-wrap break-words" style={styleCss(b.style)}>{b.content.text}</p>
+            ? <pre key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 whitespace-pre-wrap break-words rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[#eef0ff]"
+                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code], ...styleCss(b.style, 0.85) }}>{b.content.text || empty}</pre>
+            : <p key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 whitespace-pre-wrap break-words" style={styleCss(b.style)}>{b.content.text || empty}</p>
 
   return (
     <div onClick={(e) => !(e.target as HTMLElement).closest('a, button, video, audio, iframe') && onClick?.()} className={cn('relative isolate aspect-video', className)} style={{ containerType: 'inline-size' }}>
