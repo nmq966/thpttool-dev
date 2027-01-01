@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5 – Hoàn thiện trò chơi
+- Đếm ngược cho mọi chuyển cảnh; bắt đầu, bỏ qua, kết thúc, sang câu báo trước 3 giây (hủy được).
+- Đáp án và thống kê chung một biểu đồ cột; đồng hồ câu hỏi lớn; điện thoại chỉ hiện hình.
+
 ## 0.6.4 – Trò chơi kiểu Kahoot
 - Migration 202612310010: bỏ qua câu.
 - Tự công bố, thống kê, xếp hạng, sang câu (tắt được); tạm dừng ở mọi bước.

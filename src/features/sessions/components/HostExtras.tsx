@@ -21,22 +21,43 @@ export function QuestionImage({ id }: { id?: string | null }) {
   return url.data ? <img src={url.data} alt="Ảnh minh họa câu hỏi" className="mx-auto max-h-[35dvh] max-w-full rounded-xl object-contain" /> : null
 }
 
+export function Timer({ left, total }: { left: number; total: number }) {
+  const urgent = left <= 5
+  const color = urgent ? '#e11d48' : 'var(--brand)'
+  return (
+    <div role="timer" aria-label={`Còn ${left} giây`} className={cn('mx-auto grid size-44 shrink-0 place-items-center rounded-full', urgent && 'motion-safe:animate-pulse')}
+      style={{ background: `conic-gradient(${color} ${(left / total) * 360}deg, var(--line) 0)` }}>
+      <div className="grid size-36 place-items-center rounded-full bg-bg text-7xl font-semibold tabular-nums" style={{ color: urgent ? color : undefined }}>{left}</div>
+    </div>
+  )
+}
+
+/** Biểu đồ cột: đáp án đúng viền sáng và có nhãn, đáp án sai mờ đi */
 export function Stats({ question, counts, players }: { question: Question; counts: number[]; players: number }) {
   const max = Math.max(1, ...counts)
   const total = counts.reduce((a, b) => a + b, 0)
   return (
-    <section aria-label="Thống kê câu trả lời" className="mx-auto w-full max-w-4xl space-y-3">
-      {question.options.map((option, k) => (
-        <div key={k} className={cn('flex items-center gap-3 text-left text-xl', question.correct !== null && question.correct !== k && 'opacity-50')}>
-          <span aria-hidden className={cn('grid size-12 shrink-0 place-items-center rounded-lg text-white', CHOICES[k].color)}>{CHOICES[k].shape}</span>
-          <div className="min-w-0 flex-1">
-            <p className="break-words">{question.correct === k && '✓ '}{option}</p>
-            <div className={cn('h-4 rounded', CHOICES[k].color)} style={{ width: `${(counts[k] / max) * 100}%`, minWidth: 4 }} />
-          </div>
-          <strong className="w-32 text-right">{counts[k]} người · {total ? Math.round((counts[k] / total) * 100) : 0}%</strong>
-        </div>
-      ))}
-      <p className="text-muted">{Math.max(0, players - total)} người chưa trả lời</p>
+    <section aria-label="Đáp án và thống kê" className="mx-auto w-full max-w-5xl">
+      <div className="flex items-stretch justify-center gap-4">
+        {question.options.map((option, k) => {
+          const right = question.correct === k
+          const wrong = question.correct !== null && !right
+          return (
+            <div key={k} className={cn('flex min-w-0 flex-1 flex-col items-center gap-2 rounded-2xl border-4 p-3', right ? 'border-[#22c55e] bg-[#22c55e22]' : 'border-transparent', wrong && 'opacity-40')}>
+              <p className="h-8 text-xl font-semibold">{right && '✓ ĐÁP ÁN ĐÚNG'}</p>
+              <div className="flex h-[25dvh] w-full flex-col items-center justify-end">
+                <strong className="text-3xl">{counts[k]}</strong>
+                <span className="text-sm">{total ? Math.round((counts[k] / total) * 100) : 0}%</span>
+                <div className={cn('w-full max-w-28 rounded-t-lg', CHOICES[k].color)} style={{ height: `${(counts[k] / max) * 75}%`, minHeight: 6 }} />
+              </div>
+              <div className={cn('flex w-full items-center justify-center gap-2 rounded-lg p-3 text-xl text-white', CHOICES[k].color)}>
+                <span aria-hidden>{CHOICES[k].shape}</span><span className="min-w-0 break-words">{option}</span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <p className="mt-2 text-muted">{Math.max(0, players - total)} người chưa trả lời</p>
     </section>
   )
 }

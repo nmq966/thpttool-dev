@@ -67,9 +67,9 @@ function Play({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           <h1 className="text-xl font-semibold whitespace-pre-wrap">{s.question.prompt}</h1>
           <div className="grid grid-cols-2 gap-3">
             {s.question.options.map((option, k) => (
-              <button key={k} type="button" disabled={send.isPending} onClick={() => send.mutate({ index: s.index, k })}
-                className={cn('flex min-h-40 min-w-0 flex-col items-center justify-center gap-2 rounded-xl p-3 text-lg text-white disabled:opacity-50', CHOICES[k].color)}>
-                <span aria-hidden className="text-5xl">{CHOICES[k].shape}</span><span className="w-full break-words">{option}</span>
+              <button key={k} type="button" aria-label={option} disabled={send.isPending} onClick={() => send.mutate({ index: s.index, k })}
+                className={cn('grid min-h-44 place-items-center rounded-xl text-7xl text-white disabled:opacity-50', CHOICES[k].color)}>
+                <span aria-hidden>{CHOICES[k].shape}</span>
               </button>
             ))}
           </div>

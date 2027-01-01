@@ -7,8 +7,9 @@ import { cn } from '@/lib/utils/cn'
 import { control, getRoom, openChannel, removePlayer } from '../services/sessions'
 import { ranking, tally } from '../utils/score'
 import { CHOICES } from './choices'
-import { AnswerToasts, QuestionImage, Stats } from './HostExtras'
+import { AnswerToasts, QuestionImage, Stats, Timer } from './HostExtras'
 import { playSound } from './sound'
+import { useAutoStep } from './useAutoStep'
 import { useCountdown } from './useCountdown'
 
 export function HostPage() {
@@ -23,7 +24,8 @@ export function HostPage() {
     mutationFn: (action: string) => control(id, action),
     onSuccess: (next) => { client.setQueryData(['session', id], next); channel.current?.ping() },
   })
-  const [board, setBoard] = useState(false)
+  const [boardAt, setBoardAt] = useState<number>()
+  const [queued, setQueued] = useState<{ action: string; title: string; n: number }>()
   const [auto, setAuto] = useState(true)
   const [frozen, setFrozen] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -43,24 +45,30 @@ export function HostPage() {
   const responses = room.data?.responses ?? []
   const answered = responses.filter((r) => r.question_index === s?.index).length
   // Hết giờ hoặc mọi người đã trả lời thì đóng câu; công bố vẫn do giáo viên bấm
-  const shouldClose = s?.status === 'open' && !act.isPending && !act.isError && (left <= 0 || (players.length > 0 && answered >= players.length))
+  const shouldClose = s?.status === 'open' && !queued && !act.isPending && !act.isError && (left <= 0 || (players.length > 0 && answered >= players.length))
   const { mutate } = act
   useEffect(() => { if (shouldClose) mutate('close') }, [shouldClose, mutate])
 
   const status = s?.status
   const index = s?.index
   const isLast = !!s && s.index + 1 >= s.snapshot.questions.length
-  // Tự chạy: công bố -> thống kê -> bảng xếp hạng -> câu kế
-  useEffect(() => {
-    if (!auto || frozen || act.isPending || act.isError) return
-    const step = status === 'closed' ? { wait: 1500, run: () => mutate('reveal') }
-      : status === 'revealed' && !board ? { wait: 7000, run: () => setBoard(true) }
-      : status === 'revealed' ? { wait: 6000, run: () => { setBoard(false); mutate(isLast ? 'end' : 'next') } }
-      : null
-    if (!step) return
-    const timer = setTimeout(step.run, step.wait)
-    return () => clearTimeout(timer)
-  }, [auto, frozen, status, index, board, isLast, act.isPending, act.isError, mutate])
+  const board = boardAt !== undefined && boardAt === index
+  // Các thao tác làm đổi câu đều báo trước 3 giây, để cả lớp kịp chuẩn bị
+  const queue = (action: string) => {
+    const nextTitle = `Chuẩn bị câu ${(index ?? 0) + 2}`
+    const title = action === 'start' ? 'Chuẩn bị câu 1' : action === 'end' ? 'Chuẩn bị vinh danh' : action === 'close' ? 'Sắp hết giờ, chốt đáp án!'
+      : action === 'skip' ? `Bỏ qua câu này. ${isLast ? 'Chuẩn bị vinh danh' : nextTitle}` : nextTitle
+    setFrozen(false)
+    setQueued((q) => ({ action, title, n: (q?.n ?? 0) + 1 }))
+  }
+  const step = act.isError ? null
+    : queued ? { key: `queue-${queued.n}-${queued.action}`, seconds: 3, label: queued.title, run: () => mutate(queued.action, { onSettled: () => setQueued(undefined) }) }
+    : !auto || act.isPending ? null
+    : status === 'closed' ? { key: `reveal-${index}`, seconds: 3, label: 'Công bố đáp án sau', run: () => mutate('reveal') }
+    : status === 'revealed' && !board ? { key: `stats-${index}`, seconds: 8, label: 'Bảng xếp hạng sau', run: () => setBoardAt(index) }
+    : status === 'revealed' ? { key: `board-${index}`, seconds: 6, label: isLast ? 'Vinh danh sau' : 'Câu tiếp theo sau', run: () => queue(isLast ? 'end' : 'next') }
+    : null
+  const stepLeft = useAutoStep(step?.key ?? null, step?.seconds ?? 0, frozen, () => step?.run())
 
   const sound = (name: Parameters<typeof playSound>[0]) => { if (!muted) playSound(name) }
   useEffect(() => { if (!muted && (status === 'revealed' || status === 'ended')) playSound(status === 'ended' ? 'win' : 'reveal') }, [status, index, muted])
@@ -74,7 +82,7 @@ export function HostPage() {
   const counts = tally(responses, s.index, q.options.length)
   const top = ranking(players, responses)
   const leave = () => { if (s.status !== 'ended') act.mutate('end'); void navigate(back) }
-  const button = (action: string, label: string) => <Button className="text-lg" disabled={act.isPending} onClick={() => { setBoard(false); setFrozen(false); act.mutate(action) }}>{label}</Button>
+  const button = (action: string, label: string) => <Button className="text-lg" disabled={act.isPending || !!queued} onClick={() => { setFrozen(false); if (['start', 'next', 'skip', 'close', 'end'].includes(action)) queue(action); else act.mutate(action) }}>{label}</Button>
   const list = (rows: typeof top) => (
     <ol className="mx-auto w-full max-w-md space-y-2 text-2xl">
       {rows.map((p, i) => <li key={p.id} className="flex justify-between rounded-lg bg-surface px-4 py-2"><span>{['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`} {p.nickname}</span><strong>{p.score}</strong></li>)}
@@ -103,7 +111,7 @@ export function HostPage() {
           <ul className="flex flex-wrap justify-center gap-2 text-xl">
             {players.map((p) => <li key={p.id}><button type="button" className="rounded-lg bg-surface px-3 py-1 hover:line-through" title="Bấm để mời ra" onClick={() => window.confirm(`Mời “${p.nickname}” ra khỏi phòng?`) && void removePlayer(p.id).then(() => room.refetch())}>{p.nickname}</button></li>)}
           </ul>
-          <div><Button className="text-lg" disabled={act.isPending || players.length === 0} onClick={() => { sound('start'); act.mutate('start') }}>Bắt đầu</Button></div>
+          <div><Button className="text-lg" disabled={act.isPending || players.length === 0} onClick={() => { sound('start'); queue('start') }}>Bắt đầu</Button></div>
         </>
       )}
 
@@ -112,7 +120,7 @@ export function HostPage() {
           <p className="text-sm text-muted">Câu {s.index + 1}/{s.snapshot.questions.length}</p>
           <h1 className="text-4xl font-semibold whitespace-pre-wrap">{q.prompt}</h1>
           <QuestionImage id={q.image} />
-          {(s.status === 'open' || s.status === 'paused') && <p className="text-6xl tabular-nums" role="timer">{left}</p>}
+          {(s.status === 'open' || s.status === 'paused') && <Timer left={left} total={q.seconds} />}
           <p className="text-xl">{answered}/{players.length} đã trả lời</p>
           {s.status === 'revealed' ? <Stats question={q} counts={counts} players={players.length} /> : (
             <div className="mt-auto grid gap-3 md:grid-cols-2">
@@ -127,7 +135,7 @@ export function HostPage() {
             {s.status === 'open' && <>{button('pause', 'Tạm dừng')}{button('close', 'Kết thúc câu')}</>}
             {s.status === 'paused' && <>{button('resume', 'Tiếp tục')}{button('close', 'Kết thúc câu')}</>}
             {s.status === 'closed' && button('reveal', 'Công bố đáp án')}
-            {s.status === 'revealed' && <Button className="text-lg" onClick={() => setBoard(true)}>Bảng xếp hạng</Button>}
+            {s.status === 'revealed' && <Button className="text-lg" onClick={() => setBoardAt(s.index)}>Bảng xếp hạng</Button>}
             {s.status === 'revealed' && auto && <Button className="text-lg" onClick={() => setFrozen((v) => !v)}>{frozen ? 'Tiếp tục' : 'Tạm dừng'}</Button>}
             {button('skip', 'Bỏ qua câu')}
           </div>
@@ -152,6 +160,17 @@ export function HostPage() {
           {list(top.slice(0, 3))}
           <div><Button onClick={leave}>Quay lại</Button></div>
         </>
+      )}
+      {!queued && step && s.status !== 'open' && (
+        <p role="status" className="text-2xl">{step.label} <strong className="text-4xl tabular-nums text-brand">{stepLeft}</strong>{frozen && ' (đang tạm dừng)'}</p>
+      )}
+      {queued && (
+        <div role="status" className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-6 bg-bg p-8">
+          <p className="text-4xl font-semibold">{queued.title}</p>
+          <p className="text-[10rem] leading-none font-semibold tabular-nums text-brand">{Math.max(stepLeft, 1)}</p>
+          {act.isError ? <p role="alert">⚠ {act.error.message}</p> : null}
+          <button type="button" className="text-lg underline" disabled={act.isPending} onClick={() => { act.reset(); setQueued(undefined); setFrozen(true) }}>Hủy</button>
+        </div>
       )}
     </main>
   )
