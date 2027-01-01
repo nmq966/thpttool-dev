@@ -12,7 +12,7 @@ import { liveLevel } from '@/features/themes/utils/live'
 import { stable } from '@/features/themes/utils/overrides'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { cn } from '@/lib/utils/cn'
-import { getLesson, insertRow, LAYOUTS, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type Section } from '../services/builder'
+import { getLesson, insertRow, LAYOUTS, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type LessonTree, type Section } from '../services/builder'
 import { useSavers } from '../utils/useSavers'
 import { BlockEditor } from './BlockEditor'
 import { Filmstrip } from './Filmstrip'
@@ -27,6 +27,11 @@ const icon = 'grid size-9 place-items-center rounded-lg border border-line disab
 export function BuilderRoute() {
   const { lessonId } = useParams()
   return <BuilderPage key={lessonId} id={lessonId!} />
+}
+
+function swap<T extends { position: number }>(list: T[], at: number, step: -1 | 1) {
+  ;[list[at], list[at + step]] = [list[at + step], list[at]]
+  list.forEach((item, position) => { item.position = position })
 }
 
 function BuilderPage({ id }: { id: string }) {
@@ -89,13 +94,28 @@ function BuilderPage({ id }: { id: string }) {
 
   const addBlock = (type: keyof typeof TOOLS) => run(async () =>
     select(await insertRow('lesson_blocks', { slide_id: slide!.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide!.lesson_blocks) })))
-  const moveSlide = (moved: string, target: Section, index: number) => run(async () => {
-    const list = target.lesson_slides.map((s) => s.id)
-    const from = list.indexOf(moved)
-    if (from >= 0) list.splice(from, 1)
-    list.splice(index, 0, moved)
-    for (const [position, slideKey] of list.entries()) await updateRow('lesson_slides', slideKey, { section_id: target.id, position })
-  })
+  /** Hiện thay đổi ngay, lưu ngầm; lỗi thì trả lại như cũ */
+  const optimistic = (change: (tree: LessonTree) => void, task: () => Promise<unknown>) => {
+    void client.cancelQueries({ queryKey: key })
+    const before = client.getQueryData<LessonTree>(key)!
+    const next = structuredClone(before)
+    change(next)
+    client.setQueryData(key, next)
+    run(task, { onError: () => client.setQueryData(key, before) })
+  }
+  const slideIn = (tree: LessonTree) => tree.lesson_sections.flatMap((s) => s.lesson_slides).find((s) => s.id === slide!.id)!
+  const moveBlock = (at: number, step: -1 | 1) => optimistic((tree) => swap(slideIn(tree).lesson_blocks, at, step), () => move('lesson_blocks', slide!.lesson_blocks, at, step))
+  const moveSlide = (moved: string, target: Section, at: number) => {
+    const ids = target.lesson_slides.map((s) => s.id)
+    const from = ids.indexOf(moved)
+    if (from >= 0) ids.splice(from, 1)
+    ids.splice(at, 0, moved)
+    optimistic((tree) => {
+      const all = tree.lesson_sections.flatMap((s) => s.lesson_slides)
+      tree.lesson_sections.forEach((s) => { s.lesson_slides = s.lesson_slides.filter((sl) => sl.id !== moved) })
+      tree.lesson_sections.find((s) => s.id === target.id)!.lesson_slides = ids.map((slideKey, position) => ({ ...all.find((sl) => sl.id === slideKey)!, position }))
+    }, () => Promise.all(ids.map((slideKey, position) => updateRow('lesson_slides', slideKey, { section_id: target.id, position }))))
+  }
   const index = block ? slide!.lesson_blocks.indexOf(block) : -1
 
   return (
@@ -134,14 +154,14 @@ function BuilderPage({ id }: { id: string }) {
               <>
                 <strong>{TOOLS[block.type][0]}</strong>
                 {isText(block.type) && <div className="[&>div]:mb-0"><StyleBar key={block.id} saver={styleSaver(block)} fallbackColor={theme.colors.text} /></div>}
-                <button type="button" className={icon} aria-label="Đưa block lên" disabled={busy || index === 0} onClick={() => run(() => move('lesson_blocks', slide.lesson_blocks, index, -1))}><ArrowUp size={16} /></button>
-                <button type="button" className={icon} aria-label="Đưa block xuống" disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => run(() => move('lesson_blocks', slide.lesson_blocks, index, 1))}><ArrowDown size={16} /></button>
+                <button type="button" className={icon} aria-label="Đưa block lên" disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} /></button>
+                <button type="button" className={icon} aria-label="Đưa block xuống" disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} /></button>
                 <button type="button" className={icon} aria-label="Xóa block" disabled={busy} onClick={() => window.confirm('Xóa block này?') && run(async () => { await removeRow('lesson_blocks', block.id); drop([block]) })}><Trash2 size={16} /></button>
               </>
             ) : slide && (
               <>
                 <label>Bố cục <select className="min-h-9 rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
-                  onChange={(e) => { const layout = e.target.value; run(() => updateRow('lesson_slides', slide.id, { layout })) }}>
+                  onChange={(e) => { const layout = e.target.value; optimistic((tree) => { slideIn(tree).layout = layout }, () => updateRow('lesson_slides', slide.id, { layout })) }}>
                   {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
                 </select></label>
                 <button type="button" className="underline disabled:opacity-40" disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); drop(slide.lesson_blocks) })}>Xóa slide</button>
@@ -166,7 +186,7 @@ function BuilderPage({ id }: { id: string }) {
         onAddSlide={(target) => run(async () => { setSlideId(await insertRow('lesson_slides', { section_id: target.id, position: nextPosition(target.lesson_slides) })); setBlockId(undefined) })}
         onAddSection={() => run(() => insertRow('lesson_sections', { lesson_id: id, title: 'Phần mới', position: nextPosition(sections) }))}
         onRename={(target, title) => run(() => updateRow('lesson_sections', target.id, { title }))}
-        onMoveSection={(at, step) => run(() => move('lesson_sections', sections, at, step))}
+        onMoveSection={(at, step) => optimistic((tree) => swap(tree.lesson_sections, at, step), () => move('lesson_sections', sections, at, step))}
         onRemoveSection={(target) => run(async () => { await removeRow('lesson_sections', target.id); drop(target.lesson_slides.flatMap((s) => s.lesson_blocks)) })} />
     </main>
   )

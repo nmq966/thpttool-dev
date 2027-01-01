@@ -1,8 +1,14 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
-import { resolveTheme, type Level } from '@/features/themes/utils/theme'
+import { resolveTheme, type Level, type Theme } from '@/features/themes/utils/theme'
 import { cn } from '@/lib/utils/cn'
 import type { LessonTree, Section, Slide } from '../services/builder'
+
+// Hình thu nhỏ chỉ vẽ lại khi slide hoặc theme của nó đổi
+const Thumb = memo(
+  ({ slide, theme }: { slide: Slide; theme: Theme }) => <SlideRenderer thumbnail layout={slide.layout} blocks={slide.lesson_blocks} theme={theme} />,
+  (a, b) => a.slide === b.slide && JSON.stringify(a.theme) === JSON.stringify(b.theme),
+)
 
 const link = 'text-xs underline disabled:opacity-40'
 
@@ -19,7 +25,7 @@ export function Filmstrip({ lesson, themes, currentId, busy, onSelect, onDrop, o
     <div key={slide.id} draggable={!busy} onDragStart={(e) => { e.dataTransfer.setData('text/plain', slide.id); setDragging(slide.id) }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); drop(section, index) }}
       className={cn('relative w-36 shrink-0 cursor-grab overflow-hidden rounded-lg border-2', slide.id === currentId ? 'border-brand' : 'border-line')}>
-      <SlideRenderer thumbnail layout={slide.layout} blocks={slide.lesson_blocks} theme={resolveTheme([lesson, section, slide] as Level[], themes)} />
+      <Thumb slide={slide} theme={resolveTheme([lesson, section, slide] as Level[], themes)} />
       <button type="button" className="absolute inset-0" aria-label={`Slide ${number + 1}`} aria-current={slide.id === currentId} onClick={() => onSelect(slide.id)} />
       <span className="pointer-events-none absolute bottom-0 left-0 rounded-tr bg-surface px-1.5 text-xs">{++number}</span>
     </div>

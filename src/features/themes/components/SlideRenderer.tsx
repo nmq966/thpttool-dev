@@ -12,21 +12,33 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
   theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onSelect?: (id: string) => void; selectedId?: string; thumbnail?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  // Chỉ đo lại cỡ chữ khi thứ ảnh hưởng đến kích thước thay đổi
+  const signature = JSON.stringify([layout, theme.typography, theme.layout, theme.frame.borderWidth, blocks.map((b) => [b.id, b.type, b.content, b.style, b.asset_id])])
   useLayoutEffect(() => {
     const el = ref.current!
     const fit = () => {
-      for (let size = 2.6; size >= 1.1; size -= 0.1) {
+      const overflows = (size: number) => {
         el.style.fontSize = `${(el.clientWidth * size * theme.typography.scale) / 100}px`
-        if (el.scrollHeight <= el.clientHeight) break
+        return el.scrollHeight > el.clientHeight + 1
       }
-      onOverflow?.(el.scrollHeight > el.clientHeight + 1)
+      // Tìm nhị phân cỡ lớn nhất còn vừa, thay vì thử lần lượt từng nấc
+      let low = 11
+      let high = 26
+      if (overflows(high / 10)) {
+        while (high - low > 1) {
+          const mid = (low + high) >> 1
+          if (overflows(mid / 10)) high = mid
+          else low = mid
+        }
+        onOverflow?.(overflows(low / 10))
+      } else onOverflow?.(false)
     }
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(el)
     void document.fonts.ready.then(fit)
     return () => observer.disconnect()
-  })
+  }, [signature, onOverflow]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đang soạn: bấm để chọn; block rỗng có chữ gợi ý để bấm được
   const mark = (b: Block) => (onSelect ? {
@@ -57,7 +69,7 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
       <div className="size-full p-[2.5cqw]">
         <div ref={ref} className={cn('size-full overflow-auto [scrollbar-width:none]', (LAYOUTS[layout] ?? LAYOUTS.default).className)}
           style={{
-            ...frameCss(theme), ...(plain && { backdropFilter: undefined, boxShadow: undefined }), color: theme.colors.text, fontFamily: FONTS[theme.typography.body], lineHeight: theme.typography.lineHeight,
+            ...frameCss(theme), ...((plain || thumbnail) && { backdropFilter: undefined, boxShadow: undefined }), color: theme.colors.text, fontFamily: FONTS[theme.typography.body], lineHeight: theme.typography.lineHeight,
             padding: `${theme.layout.padding}cqw`, gap: `${theme.layout.gap}cqw`, textAlign: layout === 'center' ? 'center' : theme.layout.align,
           }}>
           {(layout === 'columns' ? blocks.map((b) => [b]) : groupVisual(blocks)).map((row) => row.length === 1 ? renderBlock(row[0]) : (

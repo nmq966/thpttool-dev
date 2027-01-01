@@ -67,7 +67,6 @@ export const removeRow = async (table: Table, id: string) => {
 export async function move(table: Table, list: { id: string; position: number }[], index: number, step: -1 | 1) {
   const next = [...list]
   ;[next[index], next[index + step]] = [next[index + step], next[index]]
-  for (const [position, item] of next.entries())
-    if (item.position !== position) await updateRow(table, item.id, { position })
+  await Promise.all(next.map((item, position) => (item.position === position ? null : updateRow(table, item.id, { position }))))
 }
 export const nextPosition = (list: { position: number }[]) => Math.max(-1, ...list.map((i) => i.position)) + 1

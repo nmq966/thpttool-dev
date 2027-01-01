@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 – Tối ưu màn soạn
+- Hình thu nhỏ chỉ vẽ lại khi đổi; đo cỡ chữ ít hơn.
+- Đổi thứ tự, bố cục hiện ngay, lưu ngầm.
+
 ## 0.7.0 – Builder B1
 - Màn soạn toàn trang: thanh công cụ trái, slide giữa, thanh định dạng trên, dải slide dưới.
 - Bấm chọn block trên slide; kéo hình thu nhỏ để đổi thứ tự slide. Không đổi database.
