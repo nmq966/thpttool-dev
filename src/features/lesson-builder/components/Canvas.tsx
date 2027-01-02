@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode, type Ref } from 'react'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { cn } from '@/lib/utils/cn'
 import type { Block } from '../services/builder'
@@ -15,7 +15,7 @@ const HANDLES: Record<Handle, string> = {
 const isMedia = (b?: Block) => b?.type === 'image' || b?.type === 'video'
 
 /** Slide đang soạn: kéo để di chuyển, kéo nút để đổi cỡ, tự hít vào đường căn (giữ Alt để tắt). */
-export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormalize, ready, ...slide }: Omit<ComponentProps<typeof SlideRenderer>, 'ref'> & { ref?: Ref<CanvasHandle>; onCommit: (frames: Frames) => void; onActivate: (id: string) => void; onClear: () => void; onNormalize: (frames: Frames) => void; ready: boolean }) {
+export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormalize, ready, menu, ...slide }: Omit<ComponentProps<typeof SlideRenderer>, 'ref'> & { ref?: Ref<CanvasHandle>; onCommit: (frames: Frames) => void; onActivate: (id: string) => void; onClear: () => void; onNormalize: (frames: Frames) => void; ready: boolean; menu?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture>(undefined)
   const [draft, setDraft] = useState<Record<string, Frame>>()
@@ -105,7 +105,7 @@ export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormal
   }
   const moving = (e: PointerEvent) => {
     const g = gesture.current
-    if (!g) return
+    if (!g || g.frames[g.id]?.locked) return
     const dx = e.clientX - g.x
     const dy = e.clientY - g.y
     if (!g.moved && Math.hypot(dx, dy) < 4) return
@@ -113,7 +113,7 @@ export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormal
     const b = slide.blocks.find((x) => x.id === g.id)
     const { [g.id]: start, ...others } = g.frames
     const result = drag(start, g.handle, (dx * 100) / g.width, (dy * 100) / g.height, Object.values(others),
-      { snap: !e.altKey, scale: g.handle === 'se' && !isMedia(b) })
+      { snap: !e.altKey, scale: g.handle.length === 2 && !isMedia(b) })
     setDraft({ ...g.frames, [g.id]: result.frame })
     setGuides(result.guides)
   }
@@ -131,7 +131,8 @@ export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormal
   const cancel = () => { gesture.current = undefined; setDraft(undefined); setGuides({}) }
 
   const selected = slide.blocks.find((b) => b.id === slide.selectedId)
-  const handles: Handle[] = !selected ? [] : isMedia(selected) ? ['nw', 'ne', 'sw', 'se'] : ['w', 'e', 'se']
+  const locked = !!selected && !!parseFrame(selected.frame)?.locked
+  const handles: Handle[] = !selected || locked ? [] : isMedia(selected) ? ['nw', 'ne', 'sw', 'se'] : ['w', 'e', 'nw', 'ne', 'sw', 'se']
   const area = box.stage
 
   return (
@@ -145,6 +146,11 @@ export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormal
         <div className="pointer-events-none absolute" style={{ left: box.selected.x, top: box.selected.y, width: box.selected.w, height: box.selected.h }}>
           {handles.map((h) => <span key={h} data-handle={h} className={cn('pointer-events-auto absolute rounded-full border-2 border-brand bg-surface', HANDLES[h])} />)}
         </div>
+      )}
+      {/* Thanh thao tác nhanh: nằm trên block, sát mép trên thì chuyển xuống dưới */}
+      {box.selected && menu && !draft && !slide.edit && (
+        <div className="absolute z-10 -translate-x-1/2" style={{ left: box.selected.x + box.selected.w / 2, top: box.selected.y > 52 ? box.selected.y - 50 : box.selected.y + box.selected.h + 14 }}
+          onPointerDown={(e) => e.stopPropagation()}>{menu}</div>
       )}
     </div>
   )

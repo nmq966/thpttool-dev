@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Copy, Gamepad2, Layers, Image, Music, Palette, PanelRightClose, Redo2, SlidersHorizontal, Trash2, Type, Undo2, Video, X } from 'lucide-react'
+import { ArrowLeft, Code, Copy, Gamepad2, Image, Layers, Lock, LockOpen, Move, Music, Palette, PanelRightClose, Redo2, Sparkles, Trash2, Type, Undo2, Video, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -12,21 +12,23 @@ import { stable } from '@/features/themes/utils/overrides'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { cn } from '@/lib/utils/cn'
 import { getLesson, insertRow, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type LessonTree, type Section } from '../services/builder'
-import { parseFrame, type Frames } from '../utils/frame'
+import { BASE_FONT, parseFrame, type Frames } from '../utils/frame'
 import { History, type BlockRow, type Step } from '../utils/history'
 import { arrange, newFrame, TEMPLATES, type TemplateId } from '../utils/templates'
 import { useSavers } from '../utils/useSavers'
 import { Canvas, type CanvasHandle } from './Canvas'
 import { Filmstrip } from './Filmstrip'
 import { MediaBlockEditor } from './MediaBlockEditor'
-import { StyleBar } from './StyleBar'
+import { PositionPanel, type Place } from './PositionPanel'
+import { BoxEffects, TextTools } from './StyleBar'
 
 const TOOLS = { text: ['Chữ', Type], code: ['Code', Code], image: ['Ảnh', Image], video: ['Video', Video], audio: ['Âm thanh', Music], activity: ['Hoạt động', Gamepad2] } as const
 const isText = (type: string) => type === 'text' || type === 'code'
 const tool = 'flex w-full flex-col items-center gap-1 rounded-lg p-2 text-xs hover:bg-brand-soft disabled:opacity-40'
 const icon = 'grid size-9 place-items-center rounded-lg border border-line disabled:opacity-40'
 const wide = 'flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-line px-2 hover:bg-brand-soft disabled:opacity-40'
-const PANEL_TABS = [['block', 'Block', SlidersHorizontal], ['slide', 'Slide', Palette], ['section', 'Section', Layers]] as const
+const PANEL_TABS = [['position', 'Vị trí', Move], ['effects', 'Hiệu ứng', Sparkles], ['slide', 'Slide', Palette], ['section', 'Section', Layers]] as const
+const bar = 'flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 text-sm hover:bg-brand-soft disabled:opacity-40'
 
 export function BuilderRoute() {
   const { lessonId } = useParams()
@@ -70,7 +72,8 @@ function BuilderPage({ id }: { id: string }) {
   }
   const [editing, setEditing] = useState<{ id: string; before: string }>()
   const [panelId, setPanelId] = useState<string>()
-  const [tab, setTab] = useState<(typeof PANEL_TABS)[number][0]>('block')
+  const [tab, setTab] = useState<(typeof PANEL_TABS)[number][0]>('slide')
+  const [zoom, setZoom] = useState(100)
   const [overflow, setOverflow] = useState(false)
 
   const states = store.all().map((s) => s.status)
@@ -91,7 +94,7 @@ function BuilderPage({ id }: { id: string }) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
-  const select = useCallback((next: string) => { setBlockId(next); setTab('block'); setPanelId((open) => (open === next ? open : undefined)) }, [])
+  const select = useCallback((next: string) => { setBlockId(next); setPanelId((open) => (open === next ? open : undefined)) }, [])
 
   if (!lesson.data) return (
     <main className="p-8">{lesson.isError ? <Card role="alert"><p className="mb-3">⚠ Không tải được bài: {lesson.error.message}</p><Button onClick={() => void lesson.refetch()}>Thử lại</Button></Card>
@@ -128,12 +131,19 @@ function BuilderPage({ id }: { id: string }) {
     client.setQueryData(key, next)
     run(task, { onError: () => client.setQueryData(key, before) })
   }
-  const slideIn = (tree: LessonTree) => tree.lesson_sections.flatMap((s) => s.lesson_slides).find((s) => s.id === slide!.id)!
   const setLayout = (slideKey: string, layout: string) => {
     setSlideId(slideKey)
     optimistic((tree) => { tree.lesson_sections.flatMap((x) => x.lesson_slides).find((x) => x.id === slideKey)!.layout = layout }, () => updateRow('lesson_slides', slideKey, { layout }))
   }
-  const moveBlock = (at: number, step: -1 | 1) => optimistic((tree) => swap(slideIn(tree).lesson_blocks, at, step), () => move('lesson_blocks', slide!.lesson_blocks, at, step))
+  const setOrder = (slideKey: string, ids: string[]) => {
+    const next = ids.map((x) => history.resolve(x))
+    setSlideId(slideKey)
+    optimistic((tree) => {
+      const target = tree.lesson_sections.flatMap((x) => x.lesson_slides).find((x) => x.id === slideKey)!
+      target.lesson_blocks.sort((a, b) => next.indexOf(a.id) - next.indexOf(b.id))
+      target.lesson_blocks.forEach((b, position) => { b.position = position })
+    }, () => Promise.all(next.map((blockKey, position) => updateRow('lesson_blocks', blockKey, { position }))))
+  }
   const moveSlide = (moved: string, target: Section, at: number) => {
     const ids = target.lesson_slides.map((s) => s.id)
     const from = ids.indexOf(moved)
@@ -145,8 +155,6 @@ function BuilderPage({ id }: { id: string }) {
       tree.lesson_sections.find((s) => s.id === target.id)!.lesson_slides = ids.map((slideKey, position) => ({ ...all.find((sl) => sl.id === slideKey)!, position }))
     }, () => Promise.all(ids.map((slideKey, position) => updateRow('lesson_slides', slideKey, { section_id: target.id, position }))))
   }
-  const index = block ? slide!.lesson_blocks.indexOf(block) : -1
-
   const blocksOf = () => client.getQueryData<LessonTree>(key)!.lesson_sections.flatMap((s) => s.lesson_slides).flatMap((s) => s.lesson_blocks)
   const writeFrames = (next: Frames) => {
     const resolved = Object.fromEntries(Object.entries(next).map(([k, v]) => [history.resolve(k), v]))
@@ -170,18 +178,25 @@ function BuilderPage({ id }: { id: string }) {
   const frameOf = (type: string) => newFrame(type, Object.values(canvas.current!.measure()))
   const applyTemplate = (template: TemplateId) => {
     const all = canvas.current!.measure()
-    const after = arrange(template, slide!.lesson_blocks.flatMap((b) => (all[b.id] ? [{ id: b.id, type: b.type, frame: all[b.id] }] : [])))
+    const after = arrange(template, slide!.lesson_blocks.flatMap((b) => (all[b.id] && !all[b.id].locked ? [{ id: b.id, type: b.type, frame: all[b.id] }] : [])))
     const before = Object.fromEntries(slide!.lesson_blocks.map((b) => [b.id, parseFrame(b.frame)]))
     const layout: [string, string] = [slide!.layout, TEMPLATES[template].layout]
     history.push({ kind: 'frames', slide: slide!.id, before, after, layout })
     setLayout(slide!.id, layout[1])
     writeFrames(after)
   }
-  const center = (axis: 'x' | 'y') => {
+  const locked = !!parseFrame(block?.frame)?.locked
+  /** Đổi một thuộc tính vị trí của block đang chọn */
+  const patchFrame = (patch: (f: ReturnType<CanvasHandle['measure']>[string]) => object, group?: string) => {
     const all = canvas.current!.measure()
     const f = all[block!.id]
-    commit({ ...all, [block!.id]: axis === 'x' ? { ...f, x: (100 - f.w) / 2 } : { ...f, y: Math.max(0, (100 - f.h) / 2) } })
+    commit({ ...all, [block!.id]: { ...f, ...patch(f) } }, group)
   }
+  const place = (where: Place) => patchFrame((f) => ({
+    left: { x: 0 }, centerX: { x: (100 - f.w) / 2 }, right: { x: 100 - f.w },
+    top: { y: 0 }, centerY: { y: Math.max(0, (100 - f.h) / 2) }, bottom: { y: Math.max(0, 100 - f.h) },
+  })[where])
+  const toggleLock = () => patchFrame((f) => ({ locked: f.locked ? undefined : true }))
   const snapshot = (b: Block, slideKey: string): BlockRow => ({
     slide_id: slideKey, type: b.type, position: b.position, asset_id: b.asset_id, frame: parseFrame(b.frame),
     content: isText(b.type) ? { text: store.get(b).text } : b.content,
@@ -205,7 +220,7 @@ function BuilderPage({ id }: { id: string }) {
   const duplicate = (target: Block) => {
     const row = snapshot(target, slide!.id)
     const f = parseFrame(row.frame)
-    create({ ...row, position: nextPosition(slide!.lesson_blocks), frame: f && { ...f, x: Math.min(100 - f.w, f.x + 3), y: Math.min(95, f.y + 3) } })
+    create({ ...row, position: nextPosition(slide!.lesson_blocks), frame: f && { ...f, locked: undefined, x: Math.min(100 - f.w, f.x + 3), y: Math.min(95, f.y + 3) } })
   }
   const removeBlock = (target: Block) => {
     history.push({ kind: 'remove', id: target.id, row: snapshot(target, slide!.id) })
@@ -241,8 +256,9 @@ function BuilderPage({ id }: { id: string }) {
       if (step.layout) setLayout(step.slide, step.layout[back ? 0 : 1])
       return writeFrames(back ? step.before : step.after)
     }
+    if (step.kind === 'order') return setOrder(step.slide, back ? step.before : step.after)
     const value = back ? step.before : step.after
-    if (step.kind === 'layout') return setLayout(step.slide, value)
+    if (step.kind === 'layout') return setLayout(step.slide, value as string)
     const target = blockNow(step.block)
     if (target) (step.kind === 'text' ? store.get(target) : styleSaver(target)).change(value)
   }
@@ -252,6 +268,7 @@ function BuilderPage({ id }: { id: string }) {
   const activate = (blockKey: string) => {
     const target = blocksOf().find((b) => b.id === blockKey)
     if (!target) return setEditing({ id: blockKey, before: '' })
+    if (parseFrame(target.frame)?.locked) return
     if (isText(target.type)) setEditing({ id: blockKey, before: store.get(target).text })
     else setPanelId(blockKey)
   }
@@ -287,9 +304,9 @@ function BuilderPage({ id }: { id: string }) {
     if (typing || target.closest('select') || !block) return
     if (e.key === 'Escape') return setBlockId(undefined)
     if (e.key === 'Enter' && target === document.body) { e.preventDefault(); return activate(block.id) }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !busy) { e.preventDefault(); return removeBlock(block) }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !busy && !locked) { e.preventDefault(); return removeBlock(block) }
     const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
-    if (!move) return
+    if (!move || locked) return
     e.preventDefault()
     const all = canvas.current!.measure()
     const f = all[block.id]
@@ -297,6 +314,17 @@ function BuilderPage({ id }: { id: string }) {
     const limit = (v: number, span: number) => Math.min(Math.max(0, 100 - span), Math.max(0, v))
     commit({ ...all, [block.id]: { ...f, x: limit(f.x + move[0] * size, f.w), y: limit(f.y + move[1] * size, f.h) } }, `nudge:${block.id}`)
   }
+
+  const openTab = (value: (typeof PANEL_TABS)[number][0]) => { setTab(value); showPanel(true) }
+  const layerName = (b: Block) => (isText(b.type) && store.get(b).text.split('\n')[0]) || b.content.title || b.media_assets?.name || TOOLS[b.type][0]
+  const blockStyle = block && { saver: styleSaver(block), theme, onChange: (before: string, after: string) => recordStyle(block.id, before, after) }
+  const menu = block && (
+    <div className="flex gap-1 rounded-xl border border-line bg-surface p-1 shadow-lg">
+      <button type="button" className={icon} aria-label={locked ? 'Mở khóa' : 'Khóa'} title={locked ? 'Mở khóa' : 'Khóa'} onClick={toggleLock}>{locked ? <Lock size={16} /> : <LockOpen size={16} />}</button>
+      <button type="button" className={icon} aria-label="Nhân bản block" title="Nhân bản (Ctrl+D)" disabled={busy} onClick={() => duplicate(block)}><Copy size={16} /></button>
+      <button type="button" className={icon} aria-label="Xóa block" title="Xóa (Delete)" disabled={busy || locked} onClick={() => removeBlock(block)}><Trash2 size={16} /></button>
+    </div>
+  )
 
   return (
     <main className="flex h-dvh flex-col">
@@ -320,6 +348,25 @@ function BuilderPage({ id }: { id: string }) {
         </nav>
 
         <section aria-label="Slide đang soạn" className="flex min-w-0 flex-1 flex-col">
+          {/* Thanh công cụ cao cố định để slide không nhảy khi chọn block */}
+          <div className="flex h-14 shrink-0 items-center justify-center px-2">
+            <div role="toolbar" aria-label="Công cụ" className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-xl border border-line bg-surface p-1 shadow-sm">
+              {block ? (
+                <>
+                  {isText(block.type)
+                    ? <TextTools key={block.id} {...blockStyle!} size={parseFrame(block.frame)?.fs ?? BASE_FONT} onSize={(fs) => patchFrame(() => ({ fs }), `size:${block.id}`)} />
+                    : <button type="button" className={bar} disabled={locked} onClick={() => activate(block.id)}>{block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>}
+                  <button type="button" className={bar} onClick={() => openTab('effects')}><Sparkles size={16} />Hiệu ứng</button>
+                  <button type="button" className={bar} onClick={() => openTab('position')}><Move size={16} />Vị trí</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className={bar} disabled={!slide} onClick={() => openTab('slide')}><Palette size={16} />Giao diện slide</button>
+                  <button type="button" className={bar} disabled={!slide} onClick={() => openTab('position')}><Layers size={16} />Lớp</button>
+                </>
+              )}
+            </div>
+          </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-surface/90 text-center">
           {(action.error ?? frames.error) && <p role="alert" className="px-3 py-1 text-sm">⚠ {(action.error ?? frames.error)!.message}</p>}
@@ -327,13 +374,20 @@ function BuilderPage({ id }: { id: string }) {
           {block && isText(block.type) && [store.get(block).status, styleSaver(block).status].includes('conflict') && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung đã được sửa ở nơi khác. Chép lại phần vừa gõ rồi tải lại trang.</p>}
           </div>
           {/* Bấm vùng trống ngoài slide để bỏ chọn */}
-          <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4 [container-type:size]" onClick={(e) => e.target === e.currentTarget && setBlockId(undefined)}>
+          <div className="flex min-h-0 flex-1 overflow-auto p-4 [container-type:size]" onClick={(e) => e.target === e.currentTarget && setBlockId(undefined)}>
             {slide && section ? (
-              <Canvas key={slide.id} ref={canvas} onCommit={commit} onNormalize={writeFrames} ready={!!themes.data} edit={textEdit} onActivate={activate} onClear={() => setBlockId(undefined)} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
-                selectedId={block?.id} onSelect={select}
-                blocks={slide.lesson_blocks.map((b) => ({ ...b, ...(isText(b.type) && { content: { text: store.get(b).text } }), style: JSON.parse(styleSaver(b).text) }))} />
-            ) : <p className="text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
+              <div className="m-auto shrink-0" style={{ width: `calc(min(100cqw, 100cqh * 16 / 9) * ${zoom / 100})` }}>
+                <Canvas key={slide.id} ref={canvas} menu={menu} onCommit={commit} onNormalize={writeFrames} ready={!!themes.data} edit={textEdit} onActivate={activate} onClear={() => setBlockId(undefined)} className="w-full" layout={slide.layout} theme={theme} onOverflow={setOverflow}
+                  selectedId={block?.id} onSelect={select}
+                  blocks={slide.lesson_blocks.map((b) => ({ ...b, ...(isText(b.type) && { content: { text: store.get(b).text } }), style: JSON.parse(styleSaver(b).text) }))} />
+              </div>
+            ) : <p className="m-auto text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
           </div>
+          </div>
+          <div className="flex h-10 shrink-0 items-center justify-end gap-2 px-3 text-sm">
+            <input type="range" className="w-40" aria-label="Thu phóng" min={25} max={200} step={5} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
+            <span className="w-12 text-right">{zoom}%</span>
+            <button type="button" className="underline disabled:opacity-40" disabled={zoom === 100} onClick={() => setZoom(100)}>Vừa khung</button>
           </div>
         </section>
 
@@ -341,32 +395,17 @@ function BuilderPage({ id }: { id: string }) {
           <aside aria-label="Bảng chỉnh sửa" className="flex w-80 shrink-0 flex-col border-l border-line bg-surface">
             <div className="flex items-center gap-1 border-b border-line p-2 text-sm">
               {PANEL_TABS.map(([value, name]) => (
-                <button key={value} type="button" aria-pressed={tab === value} className="min-h-9 flex-1 rounded-lg px-2 font-semibold aria-pressed:bg-brand-soft" onClick={() => setTab(value)}>{name}</button>
+                <button key={value} type="button" aria-pressed={tab === value} className="min-h-9 flex-1 whitespace-nowrap rounded-lg px-1 font-semibold aria-pressed:bg-brand-soft" onClick={() => setTab(value)}>{name}</button>
               ))}
               <button type="button" className={icon} aria-label="Thu gọn bảng chỉnh sửa" title="Thu gọn" onClick={() => showPanel(false)}><PanelRightClose size={16} /></button>
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3 text-sm">
-              {tab === 'block' ? (block ? (
-                <>
-                  <h2 className="font-semibold">{TOOLS[block.type][0]}</h2>
-                  {isText(block.type) ? <p className="text-muted">Bấm thêm lần nữa trên slide để gõ.</p>
-                    : <button type="button" className={wide} onClick={() => activate(block.id)}>{block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>}
-                  <StyleBar key={block.id} saver={styleSaver(block)} text={isText(block.type)} theme={theme} onChange={(before, after) => recordStyle(block.id, before, after)} />
-                  <section className="space-y-2">
-                    <h3 className="text-muted">Vị trí</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button type="button" className={wide} onClick={() => center('x')}><AlignCenterVertical size={16} />Giữa ngang</button>
-                      <button type="button" className={wide} onClick={() => center('y')}><AlignCenterHorizontal size={16} />Giữa dọc</button>
-                      <button type="button" className={wide} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} />Ra sau</button>
-                      <button type="button" className={wide} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} />Lên trước</button>
-                    </div>
-                  </section>
-                  <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
-                    <button type="button" className={wide} title="Ctrl+D" disabled={busy} onClick={() => duplicate(block)}><Copy size={16} />Nhân bản</button>
-                    <button type="button" className={wide} title="Delete" disabled={busy} onClick={() => removeBlock(block)}><Trash2 size={16} />Xóa</button>
-                  </div>
-                </>
-              ) : <p className="text-muted">Bấm vào một block trên slide để chỉnh. Bấm hai lần để sửa nội dung, kéo để di chuyển.</p>) : tab === 'slide' ? (
+              {tab === 'position' ? (
+                <PositionPanel blocks={slide.lesson_blocks} selectedId={block?.id} busy={busy} label={layerName} onSelect={select} onPlace={place}
+                  onOrder={(ids) => { history.push({ kind: 'order', slide: slide.id, before: slide.lesson_blocks.map((b) => b.id), after: ids }); setOrder(slide.id, ids) }} />
+              ) : tab === 'effects' ? (
+                blockStyle ? <BoxEffects key={block!.id} {...blockStyle} /> : <p className="text-muted">Chọn một block để thêm nền, viền.</p>
+              ) : tab === 'slide' ? (
                 <>
                   <section className="space-y-2">
                     <h3 className="text-muted">Xếp theo mẫu</h3>
@@ -383,9 +422,9 @@ function BuilderPage({ id }: { id: string }) {
             </div>
           </aside>
         ) : (
-          <aside className="w-20 shrink-0 space-y-1 border-l border-line bg-surface p-1">
+          <aside className="w-20 shrink-0 space-y-1 overflow-auto border-l border-line bg-surface p-1">
             {PANEL_TABS.map(([value, name, Icon]) => (
-              <button key={value} type="button" className={tool} aria-label={`Mở bảng ${name}`} onClick={() => { setTab(value); showPanel(true) }}><Icon size={22} />{name}</button>
+              <button key={value} type="button" className={tool} aria-label={`Mở bảng ${name}`} onClick={() => openTab(value)}><Icon size={22} />{name}</button>
             ))}
           </aside>
         ))}

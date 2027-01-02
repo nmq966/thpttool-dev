@@ -1,5 +1,5 @@
 /** Vị trí block tự do: x, y, w, h theo % khung slide; fs là cỡ chữ theo % bề rộng khung. */
-export interface Frame { x: number; y: number; w: number; h: number; fs?: number }
+export interface Frame { x: number; y: number; w: number; h: number; fs?: number; locked?: boolean }
 export type Frames = Record<string, Frame | null>
 export type Handle = 'move' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 
@@ -15,8 +15,8 @@ const round = (v: number) => Math.round(v * 100) / 100
 export function parseFrame(input: unknown): Frame | null {
   const f = input as Record<string, unknown> | null | undefined
   if (!f || typeof f !== 'object' || !['x', 'y', 'w', 'h'].every((k) => Number.isFinite(f[k]))) return null
-  const { x, y, w, h, fs } = f as unknown as Frame
-  return { x: clamp(x, 0, 100), y: clamp(y, 0, 100), w: clamp(w, MIN, 100), h: clamp(h, 1, 100), ...(Number.isFinite(fs) && { fs: clamp(fs!, 0.8, 8) }) }
+  const { x, y, w, h, fs, locked } = f as unknown as Frame
+  return { x: clamp(x, 0, 100), y: clamp(y, 0, 100), w: clamp(w, MIN, 100), h: clamp(h, 1, 100), ...(Number.isFinite(fs) && { fs: clamp(fs!, 0.8, 20) }), ...(locked === true && { locked }) }
 }
 
 /** Độ lệch nhỏ nhất để một trong các mép trùng một đường căn */
@@ -59,8 +59,9 @@ export function drag(start: Frame, handle: Handle, dx: number, dy: number, other
     x = west ? right - w : start.x
     if (scale) {
       const ratio = clamp(w / start.w, 0.3, 4)
-      fs = clamp((start.fs ?? BASE_FONT) * ratio, 0.8, 8)
+      fs = clamp((start.fs ?? BASE_FONT) * ratio, 0.8, 20)
       h = start.h * ratio
+      if (north) y = Math.max(0, bottom - h)
     } else if (handle.length === 2) {
       let line = (north ? start.y : bottom) + dy
       line = clamp(line + snapTo('y', [line]), 0, 100)

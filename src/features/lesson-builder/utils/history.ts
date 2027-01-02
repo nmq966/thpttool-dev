@@ -6,6 +6,7 @@ export type Step = { group?: string } & (
   | { kind: 'frames'; slide: string; before: Frames; after: Frames; layout?: [before: string, after: string] }
   | { kind: 'text' | 'style'; slide: string; block: string; before: string; after: string }
   | { kind: 'layout'; slide: string; before: string; after: string }
+  | { kind: 'order'; slide: string; before: string[]; after: string[] }
   | { kind: 'add' | 'remove'; id: string; row: BlockRow }
 )
 type Store = Pick<Storage, 'getItem' | 'setItem'>

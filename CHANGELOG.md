@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 – Builder U1
+- Thanh công cụ phía trên slide (chữ, cỡ, màu, căn lề, Hiệu ứng, Vị trí) và thanh nhanh cạnh block (khóa, nhân bản, xóa).
+- Bảng phải: Vị trí (sắp xếp, lớp kéo thả), Hiệu ứng, Slide, Section.
+- Khóa block, thu phóng slide, bốn nút góc. Cỡ chữ chỉnh theo số. Không đổi database.
+
 ## 0.10.0 – Builder C1
 - Chỉ còn bố cục tự do. Slide cũ được chuyển khi mở trong trình soạn, giữ nguyên vị trí và cỡ chữ.
 - "Bố cục" thay bằng bốn mẫu xếp sẵn: Xếp dọc, Giữa slide, Chia cột, Chữ + hình.
