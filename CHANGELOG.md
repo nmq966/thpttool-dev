@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+- Bảng phải có ba tab: Block, Slide, Section. Theme cả bài nằm cuối tab Section.
+- Từng block có nền, viền, bo góc; chữ có thêm font và giãn dòng. Không đổi database.
+- Bỏ nút "Sửa chữ"; thuộc tính theme gom thành ba nhóm thu gọn được.
+
 ## 0.9.2
 - Bảng bên phải chia hai tab: "Block" (nội dung, định dạng, vị trí) và "Slide & bài" (bố cục, theme, xóa slide).
 - Bỏ thanh công cụ phía trên slide, slide được rộng chỗ hơn.

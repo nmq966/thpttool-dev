@@ -1,6 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Card } from '@/components/ui/card'
 import { updateRow, type LessonTree, type Section, type Slide } from '@/features/lesson-builder/services/builder'
 import type { SaverStore } from '@/features/lesson-builder/utils/useSavers'
 import { cn } from '@/lib/utils/cn'
@@ -11,19 +9,19 @@ import { liveLevel } from '../utils/live'
 import { backgroundCss, contrast, DEFAULT_THEME, resolveTheme } from '../utils/theme'
 import { sanitize } from '../utils/theme'
 import { BackgroundFields } from './BackgroundFields'
-import { Fields, TABS } from './Fields'
+import { Fields } from './Fields'
 
 const SCOPES = ['Section', 'Slide']
+const GROUPS = [['Nền', ['Nền']], ['Chữ và màu mặc định', ['Màu', 'Chữ']], ['Khung nội dung', ['Khung']]] as const
 const RESET = { theme_id: null, theme_overrides: {}, background_asset_id: null }
-const chip = 'min-h-9 rounded-lg border border-line px-3 text-sm'
 const isOwn = (l: { theme_id: string | null; theme_overrides: unknown }) => l.theme_id !== null || Object.keys((l.theme_overrides ?? {}) as object).length > 0
 
-export function ThemePanel({ lessonId, lesson, section, slide, themes, store, busy, run }: {
+export function ThemePanel({ lessonId, lesson, section, slide, themes, store, busy, run, scope: level }: {
+  scope: 'section' | 'slide'
   lessonId: string; lesson: LessonTree; section: Section; slide: Slide; themes: ThemeRow[]; store: SaverStore; busy: boolean; run: (task: () => Promise<unknown>) => void
 }) {
   const client = useQueryClient()
-  const [scope, setScope] = useState(1)
-  const [tab, setTab] = useState('Màu')
+  const scope = level === 'section' ? 0 : 1
   const targets: [LevelTable, string, LessonTree | Section | Slide][] =
     [['lessons', lessonId, lesson], ['lesson_sections', section.id, section], ['lesson_slides', slide.id, slide]]
   const [table, id] = targets[scope + 1]
@@ -72,26 +70,13 @@ export function ThemePanel({ lessonId, lesson, section, slide, themes, store, bu
   })
 
   return (
-    <Card className="space-y-3 p-3">
-      <h2 className="font-semibold">Giao diện</h2>
-      <label className="block text-sm">Theme của bài
-        <select className="mt-1 min-h-10 w-full rounded-lg border border-line bg-bg px-2" disabled={busy} value={lesson.theme_id ?? ''} onChange={(e) => changeLesson(e.target.value || null)}>
-          <option value="">Mặc định</option>
-          {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </label>
-      {Object.keys(levels[0].theme_overrides).length > 0 && (
-        <button type="button" className="text-sm underline" disabled={busy} onClick={() => task(async () => { store.drop(`lessons:${lessonId}`); await updateRow('lessons', lessonId, { theme_overrides: {} }) })}>Bỏ tùy chỉnh cũ ở cấp bài</button>
-      )}
+    <div className="space-y-3">
       {hiding.map(({ i }) => (
         <p key={i} className="rounded-lg bg-brand-soft p-2 text-sm">
           {i === 1 ? 'Section' : 'Slide'} này đang dùng giao diện riêng.{' '}
           <button type="button" className="underline" disabled={busy} onClick={() => task(() => reset(targets[i][0], targets[i][1]))}>Bỏ</button>
         </p>
       ))}
-      <div className="flex gap-1">
-        {SCOPES.map((name, i) => <button key={name} type="button" aria-pressed={scope === i} onClick={() => setScope(i)} className={cn(chip, 'flex-1', scope === i && 'bg-brand-soft font-semibold')}>{name}</button>)}
-      </div>
       <div className="grid grid-cols-2 gap-2">
         {[{ id: null, name: 'Kế thừa' }, ...themes].map((t) => (
           <button key={t.id ?? 'none'} type="button" disabled={busy} aria-pressed={current.theme_id === t.id} onClick={() => task(() => updateRow(table, id, { theme_id: t.id }))}
@@ -101,11 +86,15 @@ export function ThemePanel({ lessonId, lesson, section, slide, themes, store, bu
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-1">
-        {Object.keys(TABS).map((name) => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)} className={cn(chip, tab === name && 'bg-brand-soft font-semibold')}>{name}</button>)}
-      </div>
-      {tab === 'Nền' ? <BackgroundFields theme={upToScope} overrides={current.theme_overrides} onChange={change} onAsset={(asset) => task(() => updateRow(table, id, { background_asset_id: asset }))} />
-        : <Fields tab={tab} theme={upToScope} overrides={current.theme_overrides} onChange={change} />}
+      {GROUPS.map(([title, tabs]) => (
+        <details key={title} open={title === 'Nền'} className="rounded-lg border border-line p-2">
+          <summary className="cursor-pointer font-semibold">{title}</summary>
+          <div className="mt-2 space-y-2">
+            {title === 'Nền' ? <BackgroundFields theme={upToScope} overrides={current.theme_overrides} onChange={change} onAsset={(asset) => task(() => updateRow(table, id, { background_asset_id: asset }))} />
+              : tabs.map((tab) => <Fields key={tab} tab={tab} theme={upToScope} overrides={current.theme_overrides} onChange={change} />)}
+          </div>
+        </details>
+      ))}
       {upToScope.background.type === 'image' && (upToScope.background.overlayOpacity ?? 0.3) < 0.4 && <p className="text-sm">⚠ Ảnh nền có thể làm chữ khó đọc. Nên tăng Độ phủ hoặc độ đục của khung.</p>}
       {current.saver.status === 'conflict' && <p role="alert" className="text-sm">⚠ Tùy chỉnh đã được sửa ở nơi khác. Hãy tải lại trang.</p>}
       {ratio < 4.5 && <p role="alert" className="text-sm">⚠ Chữ khó đọc trên nền này (tương phản {ratio.toFixed(1)}:1).</p>}
@@ -120,6 +109,19 @@ export function ThemePanel({ lessonId, lesson, section, slide, themes, store, bu
         )}
         <button type="button" disabled={busy} onClick={() => task(() => reset(table, id))}>Reset {SCOPES[scope].toLowerCase()} này</button>
       </div>
-    </Card>
+      {level === 'section' && (
+        <div className="space-y-2 border-t border-line pt-3">
+          <label className="block text-sm">Theme của bài
+            <select className="mt-1 min-h-10 w-full rounded-lg border border-line bg-bg px-2" disabled={busy} value={lesson.theme_id ?? ''} onChange={(e) => changeLesson(e.target.value || null)}>
+              <option value="">Mặc định</option>
+              {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          {Object.keys(levels[0].theme_overrides).length > 0 && (
+            <button type="button" className="text-sm underline" disabled={busy} onClick={() => task(async () => { store.drop(`lessons:${lessonId}`); await updateRow('lessons', lessonId, { theme_overrides: {} }) })}>Bỏ tùy chỉnh cũ ở cấp bài</button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

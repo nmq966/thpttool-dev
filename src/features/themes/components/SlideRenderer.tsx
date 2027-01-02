@@ -5,7 +5,7 @@ import { MediaView } from '@/features/lesson-builder/components/MediaView'
 import { cn } from '@/lib/utils/cn'
 import { BASE_FONT, DEFAULT_FRAME, parseFrame } from '@/features/lesson-builder/utils/frame'
 import { Backdrop } from './Backdrop'
-import { styleCss } from '@/features/lesson-builder/utils/style'
+import { boxCss, styleCss } from '@/features/lesson-builder/utils/style'
 import { groupVisual } from '../utils/group'
 import { FONTS, frameCss, type Theme } from '../utils/theme'
 
@@ -62,14 +62,14 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
     : b.content.text || empty
   const renderBlock = (b: Block) => b.type === 'activity' ? (
     // Không hiện câu hỏi và đáp án trên slide
-    <div key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent }}>
+    <div key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent, ...boxCss(b.style) }}>
       <p className="font-semibold">🎮 {b.content.title ?? 'Chưa chọn hoạt động'}</p>
       {b.content.questions && <p className="text-[0.8em] opacity-80">{b.content.questions.length} câu hỏi</p>}
       {onStart && b.content.questions && <button type="button" className="mt-[0.5em] rounded-lg border-2 px-[1em] py-[0.3em] font-semibold" style={{ borderColor: theme.colors.accent }} onClick={() => onStart(b)}>▶ Bắt đầu</button>}
     </div>
   ) : b.type !== 'text' && b.type !== 'code' ? (
                 // Ảnh, video lấy phần chỗ còn trống; chữ và code không bị ép nhỏ
-                <div key={b.id} {...mark(b)} className={cn('block-item min-w-0', onSelect && '[&_*]:pointer-events-none', free ? 'size-full' : b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')}>
+                <div key={b.id} {...mark(b)} className={cn('block-item min-w-0', onSelect && '[&_*]:pointer-events-none', free ? 'size-full' : b.type === 'audio' ? 'shrink-0' : layout === 'columns' ? 'aspect-video' : 'min-h-[14cqw] min-w-0 flex-[1_1_0]', b.type !== 'audio' && '[&>*]:size-full')} style={boxCss(b.style)}>
                   {thumbnail ? <div className="grid place-items-center rounded border border-current opacity-60">▦</div> : <MediaView block={b} />}
                 </div>
               ) : b.type === 'code'

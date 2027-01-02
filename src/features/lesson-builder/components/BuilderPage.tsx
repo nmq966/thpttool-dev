@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Copy, Gamepad2, Image, Music, Palette, PanelRightClose, Redo2, SlidersHorizontal, Trash2, Type, Undo2, Video, X } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Copy, Gamepad2, Layers, Image, Music, Palette, PanelRightClose, Redo2, SlidersHorizontal, Trash2, Type, Undo2, Video, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -25,7 +25,7 @@ const isText = (type: string) => type === 'text' || type === 'code'
 const tool = 'flex w-full flex-col items-center gap-1 rounded-lg p-2 text-xs hover:bg-brand-soft disabled:opacity-40'
 const icon = 'grid size-9 place-items-center rounded-lg border border-line disabled:opacity-40'
 const wide = 'flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-line px-2 hover:bg-brand-soft disabled:opacity-40'
-const PANEL_TABS = [['block', 'Block'], ['page', 'Slide & bài']] as const
+const PANEL_TABS = [['block', 'Block', SlidersHorizontal], ['slide', 'Slide', Palette], ['section', 'Section', Layers]] as const
 
 export function BuilderRoute() {
   const { lessonId } = useParams()
@@ -69,7 +69,7 @@ function BuilderPage({ id }: { id: string }) {
   }
   const [editing, setEditing] = useState<{ id: string; before: string }>()
   const [panelId, setPanelId] = useState<string>()
-  const [tab, setTab] = useState<'block' | 'page'>('block')
+  const [tab, setTab] = useState<(typeof PANEL_TABS)[number][0]>('block')
   const [overflow, setOverflow] = useState(false)
 
   const states = store.all().map((s) => s.status)
@@ -173,7 +173,7 @@ function BuilderPage({ id }: { id: string }) {
   const snapshot = (b: Block, slideKey: string): BlockRow => ({
     slide_id: slideKey, type: b.type, position: b.position, asset_id: b.asset_id, frame: parseFrame(b.frame),
     content: isText(b.type) ? { text: store.get(b).text } : b.content,
-    style: isText(b.type) ? JSON.parse(styleSaver(b).text) : b.style ?? {},
+    style: JSON.parse(styleSaver(b).text),
   })
   const remove = (blockKey: string) => run(async () => {
     await removeRow('lesson_blocks', blockKey)
@@ -249,6 +249,9 @@ function BuilderPage({ id }: { id: string }) {
     const saver = store.get(block)
     queueMicrotask(() => saver.sync({ text: block.content.text ?? '', version: block.updated_at }))
   }
+  const themePanel = (scope: 'slide' | 'section') => themes.data
+    ? <ThemePanel key={scope} scope={scope} lessonId={id} lesson={data} section={section!} slide={slide!} themes={themes.data} store={store} busy={busy} run={run} />
+    : <p>{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>
   const textEdit = block && editing?.id === block.id && isText(block.type)
     ? { id: block.id, onChange: (value: string) => store.get(block).change(value), onDone: doneEditing } : undefined
   shortcuts.current = (e) => {
@@ -313,7 +316,7 @@ function BuilderPage({ id }: { id: string }) {
             {slide && section ? (
               <Canvas key={slide.id} ref={canvas} onCommit={commit} edit={textEdit} onActivate={activate} onClear={() => setBlockId(undefined)} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
                 selectedId={block?.id} onSelect={select}
-                blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text }, style: JSON.parse(styleSaver(b).text) } : b))} />
+                blocks={slide.lesson_blocks.map((b) => ({ ...b, ...(isText(b.type) && { content: { text: store.get(b).text } }), style: JSON.parse(styleSaver(b).text) }))} />
             ) : <p className="text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
           </div>
           </div>
@@ -331,13 +334,9 @@ function BuilderPage({ id }: { id: string }) {
               {tab === 'block' ? (block ? (
                 <>
                   <h2 className="font-semibold">{TOOLS[block.type][0]}</h2>
-                  <button type="button" className={wide} onClick={() => activate(block.id)}>{isText(block.type) ? 'Sửa chữ' : block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>
-                  {isText(block.type) && (
-                    <section className="space-y-2">
-                      <h3 className="text-muted">Định dạng</h3>
-                      <StyleBar key={block.id} saver={styleSaver(block)} onChange={(before, after) => recordStyle(block.id, before, after)} fallbackColor={theme.colors.text} />
-                    </section>
-                  )}
+                  {isText(block.type) ? <p className="text-muted">Bấm thêm lần nữa trên slide để gõ.</p>
+                    : <button type="button" className={wide} onClick={() => activate(block.id)}>{block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>}
+                  <StyleBar key={block.id} saver={styleSaver(block)} text={isText(block.type)} theme={theme} onChange={(before, after) => recordStyle(block.id, before, after)} />
                   <section className="space-y-2">
                     <h3 className="text-muted">Vị trí</h3>
                     <div className="grid grid-cols-2 gap-2">
@@ -352,7 +351,7 @@ function BuilderPage({ id }: { id: string }) {
                     <button type="button" className={wide} title="Delete" disabled={busy} onClick={() => removeBlock(block)}><Trash2 size={16} />Xóa</button>
                   </div>
                 </>
-              ) : <p className="text-muted">Bấm vào một block trên slide để chỉnh. Bấm hai lần để sửa nội dung, kéo để di chuyển.</p>) : (
+              ) : <p className="text-muted">Bấm vào một block trên slide để chỉnh. Bấm hai lần để sửa nội dung, kéo để di chuyển.</p>) : tab === 'slide' ? (
                 <>
                   {free ? (
                     <button type="button" className={wide} onClick={() => commit(Object.fromEntries(slide.lesson_blocks.map((b) => [b.id, null])))}>Về bố cục tự động</button>
@@ -364,19 +363,17 @@ function BuilderPage({ id }: { id: string }) {
                       </select>
                     </label>
                   )}
-                  {themes.data ? <ThemePanel lessonId={id} lesson={data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />
-                    : <p>{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>}
+                  {themePanel('slide')}
                   <button type="button" className={wide} disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); history.clear(); drop(slide.lesson_blocks) })}><Trash2 size={16} />Xóa slide</button>
                 </>
-              )}
+              ) : themePanel('section')}
             </div>
           </aside>
         ) : (
           <aside className="w-20 shrink-0 space-y-1 border-l border-line bg-surface p-1">
-            {PANEL_TABS.map(([value, name]) => {
-              const Icon = value === 'block' ? SlidersHorizontal : Palette
-              return <button key={value} type="button" className={tool} aria-label={`Mở bảng ${name}`} onClick={() => { setTab(value); showPanel(true) }}><Icon size={22} />{name}</button>
-            })}
+            {PANEL_TABS.map(([value, name, Icon]) => (
+              <button key={value} type="button" className={tool} aria-label={`Mở bảng ${name}`} onClick={() => { setTab(value); showPanel(true) }}><Icon size={22} />{name}</button>
+            ))}
           </aside>
         ))}
         {/* Bảng của ảnh, video, hoạt động nổi cạnh thanh công cụ trái nên slide không bị đẩy */}
