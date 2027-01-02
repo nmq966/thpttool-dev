@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type Ref } from 'react'
 import { SlideRenderer } from '@/features/themes/components/SlideRenderer'
 import { cn } from '@/lib/utils/cn'
 import type { Block } from '../services/builder'
@@ -15,7 +15,7 @@ const HANDLES: Record<Handle, string> = {
 const isMedia = (b?: Block) => b?.type === 'image' || b?.type === 'video'
 
 /** Slide đang soạn: kéo để di chuyển, kéo nút để đổi cỡ, tự hít vào đường căn (giữ Alt để tắt). */
-export function Canvas({ ref, className, onCommit, onActivate, onClear, ...slide }: Omit<ComponentProps<typeof SlideRenderer>, 'ref'> & { ref?: Ref<CanvasHandle>; onCommit: (frames: Frames) => void; onActivate: (id: string) => void; onClear: () => void }) {
+export function Canvas({ ref, className, onCommit, onActivate, onClear, onNormalize, ready, ...slide }: Omit<ComponentProps<typeof SlideRenderer>, 'ref'> & { ref?: Ref<CanvasHandle>; onCommit: (frames: Frames) => void; onActivate: (id: string) => void; onClear: () => void; onNormalize: (frames: Frames) => void; ready: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture>(undefined)
   const [draft, setDraft] = useState<Record<string, Frame>>()
@@ -45,6 +45,23 @@ export function Canvas({ ref, className, onCommit, onActivate, onClear, ...slide
     })) as Record<string, Frame>
   }
   useImperativeHandle(ref, () => ({ measure }))
+
+  // Slide cũ: đo đúng vị trí đang hiển thị rồi lưu, nên chuyển sang tự do mà không xê dịch
+  const missing = slide.blocks.filter((b) => !parseFrame(b.frame)).map((b) => b.id).join()
+  const tried = useRef(new Set<string>())
+  useEffect(() => {
+    if (!ready || !missing) return
+    let cancelled = false
+    void document.fonts.ready.then(() => requestAnimationFrame(() => {
+      // Mỗi block chỉ thử một lần, tránh lặp mãi khi ghi lỗi
+      const ids = missing.split(',').filter((id) => !tried.current.has(id))
+      if (cancelled || !ids.length) return
+      const all = measure()
+      ids.forEach((id) => tried.current.add(id))
+      onNormalize(Object.fromEntries(ids.flatMap((id) => (all[id] ? [[id, all[id]]] : []))))
+    }))
+    return () => { cancelled = true }
+  }, [ready, missing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Khung chọn và đường căn nằm ngoài SlideRenderer nên phải đo lại sau mỗi lần vẽ
   // eslint-disable-next-line react-hooks/exhaustive-deps

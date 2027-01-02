@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 – Builder C1
+- Chỉ còn bố cục tự do. Slide cũ được chuyển khi mở trong trình soạn, giữ nguyên vị trí và cỡ chữ.
+- "Bố cục" thay bằng bốn mẫu xếp sẵn: Xếp dọc, Giữa slide, Chia cột, Chữ + hình.
+- Chữ không tự thu nhỏ trên slide đã chuyển; có cảnh báo khi block lòi ra ngoài. Không đổi database.
+
 ## 0.9.3
 - Bảng phải có ba tab: Block, Slide, Section. Theme cả bài nằm cuối tab Section.
 - Từng block có nền, viền, bo góc; chữ có thêm font và giãn dòng. Không đổi database.

@@ -11,9 +11,10 @@ import { liveLevel } from '@/features/themes/utils/live'
 import { stable } from '@/features/themes/utils/overrides'
 import { resolveTheme } from '@/features/themes/utils/theme'
 import { cn } from '@/lib/utils/cn'
-import { getLesson, insertRow, LAYOUTS, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type LessonTree, type Section } from '../services/builder'
+import { getLesson, insertRow, move, nextPosition, removeRow, updateRow, writeStyle, type Block, type LessonTree, type Section } from '../services/builder'
 import { parseFrame, type Frames } from '../utils/frame'
 import { History, type BlockRow, type Step } from '../utils/history'
+import { arrange, newFrame, TEMPLATES, type TemplateId } from '../utils/templates'
 import { useSavers } from '../utils/useSavers'
 import { Canvas, type CanvasHandle } from './Canvas'
 import { Filmstrip } from './Filmstrip'
@@ -164,7 +165,18 @@ function BuilderPage({ id }: { id: string }) {
     history.push({ kind: 'frames', group, slide: slide!.id, before, after })
     writeFrames(after)
   }
-  const free = !!slide?.lesson_blocks.some((b) => parseFrame(b.frame))
+  // Đang chuyển slide cũ thì chưa cho thêm block
+  const unplaced = !!slide?.lesson_blocks.some((b) => !parseFrame(b.frame))
+  const frameOf = (type: string) => newFrame(type, Object.values(canvas.current!.measure()))
+  const applyTemplate = (template: TemplateId) => {
+    const all = canvas.current!.measure()
+    const after = arrange(template, slide!.lesson_blocks.flatMap((b) => (all[b.id] ? [{ id: b.id, type: b.type, frame: all[b.id] }] : [])))
+    const before = Object.fromEntries(slide!.lesson_blocks.map((b) => [b.id, parseFrame(b.frame)]))
+    const layout: [string, string] = [slide!.layout, TEMPLATES[template].layout]
+    history.push({ kind: 'frames', slide: slide!.id, before, after, layout })
+    setLayout(slide!.id, layout[1])
+    writeFrames(after)
+  }
   const center = (axis: 'x' | 'y') => {
     const all = canvas.current!.measure()
     const f = all[block!.id]
@@ -188,7 +200,7 @@ function BuilderPage({ id }: { id: string }) {
     after?.(newId)
   })
   const addBlock = (type: keyof typeof TOOLS) => create(
-    { slide_id: slide!.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide!.lesson_blocks), frame: null },
+    { slide_id: slide!.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide!.lesson_blocks), frame: frameOf(type) },
     (newId) => { if (isText(type)) setEditing({ id: newId, before: '' }); else setPanelId(newId) })
   const duplicate = (target: Block) => {
     const row = snapshot(target, slide!.id)
@@ -225,7 +237,10 @@ function BuilderPage({ id }: { id: string }) {
       return remove(current)
     }
     setSlideId(step.slide)
-    if (step.kind === 'frames') return writeFrames(back ? step.before : step.after)
+    if (step.kind === 'frames') {
+      if (step.layout) setLayout(step.slide, step.layout[back ? 0 : 1])
+      return writeFrames(back ? step.before : step.after)
+    }
     const value = back ? step.before : step.after
     if (step.kind === 'layout') return setLayout(step.slide, value)
     const target = blockNow(step.block)
@@ -300,7 +315,7 @@ function BuilderPage({ id }: { id: string }) {
         <nav aria-label="Thêm vào slide" className="w-20 shrink-0 space-y-1 overflow-auto border-r border-line bg-surface p-1">
           {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((type) => {
             const [name, Icon] = TOOLS[type]
-            return <button key={type} type="button" className={tool} disabled={busy || !slide} onClick={() => addBlock(type)}><Icon size={22} />{name}</button>
+            return <button key={type} type="button" className={tool} disabled={busy || !slide || unplaced} onClick={() => addBlock(type)}><Icon size={22} />{name}</button>
           })}
         </nav>
 
@@ -308,13 +323,13 @@ function BuilderPage({ id }: { id: string }) {
           <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-surface/90 text-center">
           {(action.error ?? frames.error) && <p role="alert" className="px-3 py-1 text-sm">⚠ {(action.error ?? frames.error)!.message}</p>}
-          {overflow && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung dài quá khung slide. Nên tách sang slide mới.</p>}
+          {overflow && <p role="alert" className="px-3 py-1 text-sm">⚠ Có block lòi ra ngoài slide. Giảm cỡ chữ, dời block hoặc tách slide.</p>}
           {block && isText(block.type) && [store.get(block).status, styleSaver(block).status].includes('conflict') && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung đã được sửa ở nơi khác. Chép lại phần vừa gõ rồi tải lại trang.</p>}
           </div>
           {/* Bấm vùng trống ngoài slide để bỏ chọn */}
           <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4 [container-type:size]" onClick={(e) => e.target === e.currentTarget && setBlockId(undefined)}>
             {slide && section ? (
-              <Canvas key={slide.id} ref={canvas} onCommit={commit} edit={textEdit} onActivate={activate} onClear={() => setBlockId(undefined)} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
+              <Canvas key={slide.id} ref={canvas} onCommit={commit} onNormalize={writeFrames} ready={!!themes.data} edit={textEdit} onActivate={activate} onClear={() => setBlockId(undefined)} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
                 selectedId={block?.id} onSelect={select}
                 blocks={slide.lesson_blocks.map((b) => ({ ...b, ...(isText(b.type) && { content: { text: store.get(b).text } }), style: JSON.parse(styleSaver(b).text) }))} />
             ) : <p className="text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
@@ -342,8 +357,8 @@ function BuilderPage({ id }: { id: string }) {
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" className={wide} onClick={() => center('x')}><AlignCenterVertical size={16} />Giữa ngang</button>
                       <button type="button" className={wide} onClick={() => center('y')}><AlignCenterHorizontal size={16} />Giữa dọc</button>
-                      <button type="button" className={wide} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} />{free ? 'Ra sau' : 'Lên trên'}</button>
-                      <button type="button" className={wide} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} />{free ? 'Lên trước' : 'Xuống dưới'}</button>
+                      <button type="button" className={wide} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} />Ra sau</button>
+                      <button type="button" className={wide} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} />Lên trước</button>
                     </div>
                   </section>
                   <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
@@ -353,16 +368,14 @@ function BuilderPage({ id }: { id: string }) {
                 </>
               ) : <p className="text-muted">Bấm vào một block trên slide để chỉnh. Bấm hai lần để sửa nội dung, kéo để di chuyển.</p>) : tab === 'slide' ? (
                 <>
-                  {free ? (
-                    <button type="button" className={wide} onClick={() => commit(Object.fromEntries(slide.lesson_blocks.map((b) => [b.id, null])))}>Về bố cục tự động</button>
-                  ) : (
-                    <label className="block">Bố cục slide
-                      <select className="min-h-10 w-full rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
-                        onChange={(e) => { const next = e.target.value, prev = slide.layout; history.push({ kind: 'layout', slide: slide.id, before: prev, after: next }); setLayout(slide.id, next) }}>
-                        {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
-                      </select>
-                    </label>
-                  )}
+                  <section className="space-y-2">
+                    <h3 className="text-muted">Xếp theo mẫu</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(Object.keys(TEMPLATES) as TemplateId[]).map((t) => (
+                        <button key={t} type="button" className={wide} disabled={unplaced || slide.lesson_blocks.length === 0} onClick={() => applyTemplate(t)}>{TEMPLATES[t].name}</button>
+                      ))}
+                    </div>
+                  </section>
                   {themePanel('slide')}
                   <button type="button" className={wide} disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); history.clear(); drop(slide.lesson_blocks) })}><Trash2 size={16} />Xóa slide</button>
                 </>

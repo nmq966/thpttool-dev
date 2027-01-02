@@ -15,8 +15,8 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
   theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onSelect?: (id: string) => void; selectedId?: string; thumbnail?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  // Có ít nhất một block được đặt vị trí thì cả slide chuyển sang bố cục tự do
-  const free = blocks.some((b) => parseFrame(b.frame))
+  // Slide cũ chưa có vị trí vẫn dựng theo bố cục tự động cho tới khi được mở trong trình soạn
+  const free = blocks.length === 0 || blocks.some((b) => parseFrame(b.frame))
   // Chỉ đo lại cỡ chữ khi thứ ảnh hưởng đến kích thước thay đổi
   const signature = JSON.stringify([layout, theme.typography, theme.layout, theme.frame.borderWidth, blocks.map((b) => [b.id, b.type, b.content, b.style, b.asset_id, b.frame])])
   useLayoutEffect(() => {
