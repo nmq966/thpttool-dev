@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+- Bảng bên phải chia hai tab: "Block" (nội dung, định dạng, vị trí) và "Slide & bài" (bố cục, theme, xóa slide).
+- Bỏ thanh công cụ phía trên slide, slide được rộng chỗ hơn.
+
 ## 0.9.1
 - Hoàn tác còn lại sau khi tải lại trang (lưu trong trình duyệt, theo từng bài).
 - Bảng ảnh, video, hoạt động nằm bên trái, thu gọn được; thêm mục "Gần đây".

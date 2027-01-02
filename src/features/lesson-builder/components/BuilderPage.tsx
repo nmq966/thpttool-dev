@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Copy, Gamepad2, Image, Music, Palette, PanelRightClose, Redo2, Trash2, Type, Undo2, Video, X } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Copy, Gamepad2, Image, Music, Palette, PanelRightClose, Redo2, SlidersHorizontal, Trash2, Type, Undo2, Video, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,8 @@ const TOOLS = { text: ['Chữ', Type], code: ['Code', Code], image: ['Ảnh', Im
 const isText = (type: string) => type === 'text' || type === 'code'
 const tool = 'flex w-full flex-col items-center gap-1 rounded-lg p-2 text-xs hover:bg-brand-soft disabled:opacity-40'
 const icon = 'grid size-9 place-items-center rounded-lg border border-line disabled:opacity-40'
+const wide = 'flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-line px-2 hover:bg-brand-soft disabled:opacity-40'
+const PANEL_TABS = [['block', 'Block'], ['page', 'Slide & bài']] as const
 
 export function BuilderRoute() {
   const { lessonId } = useParams()
@@ -61,12 +63,13 @@ function BuilderPage({ id }: { id: string }) {
   const [slideId, setSlideId] = useState<string>()
   const [blockId, setBlockId] = useState<string>()
   const [themeOpen, setThemeOpen] = useState(() => { try { return localStorage.getItem('thpt-theme-panel') !== 'closed' } catch { return true } })
-  const toggleTheme = () => {
-    try { localStorage.setItem('thpt-theme-panel', themeOpen ? 'closed' : 'open') } catch { /* chỉ là tùy chọn giao diện */ }
-    setThemeOpen(!themeOpen)
+  const showPanel = (open: boolean) => {
+    try { localStorage.setItem('thpt-theme-panel', open ? 'open' : 'closed') } catch { /* chỉ là tùy chọn giao diện */ }
+    setThemeOpen(open)
   }
   const [editing, setEditing] = useState<{ id: string; before: string }>()
   const [panelId, setPanelId] = useState<string>()
+  const [tab, setTab] = useState<'block' | 'page'>('block')
   const [overflow, setOverflow] = useState(false)
 
   const states = store.all().map((s) => s.status)
@@ -87,7 +90,7 @@ function BuilderPage({ id }: { id: string }) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
-  const select = useCallback((next: string) => { setBlockId(next); setPanelId((open) => (open === next ? open : undefined)) }, [])
+  const select = useCallback((next: string) => { setBlockId(next); setTab('block'); setPanelId((open) => (open === next ? open : undefined)) }, [])
 
   if (!lesson.data) return (
     <main className="p-8">{lesson.isError ? <Card role="alert"><p className="mb-3">⚠ Không tải được bài: {lesson.error.message}</p><Button onClick={() => void lesson.refetch()}>Thử lại</Button></Card>
@@ -299,36 +302,6 @@ function BuilderPage({ id }: { id: string }) {
         </nav>
 
         <section aria-label="Slide đang soạn" className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-14 shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-line px-3 text-sm">
-            {block ? (
-              <>
-                <strong>{TOOLS[block.type][0]}</strong>
-                {isText(block.type) && <div className="[&>div]:mb-0 [&>div]:flex-nowrap"><StyleBar key={block.id} saver={styleSaver(block)} onChange={(before, after) => recordStyle(block.id, before, after)} fallbackColor={theme.colors.text} /></div>}
-                <button type="button" className={icon} aria-label={free ? 'Đưa ra sau' : 'Đưa block lên'} title={free ? 'Đưa ra sau' : 'Đưa lên'} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} /></button>
-                <button type="button" className={icon} aria-label={free ? 'Đưa lên trước' : 'Đưa block xuống'} title={free ? 'Đưa lên trước' : 'Đưa xuống'} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} /></button>
-                <button type="button" className={icon} aria-label="Căn giữa theo chiều ngang" title="Căn giữa ngang" onClick={() => center('x')}><AlignCenterVertical size={16} /></button>
-                <button type="button" className={icon} aria-label="Căn giữa theo chiều dọc" title="Căn giữa dọc" onClick={() => center('y')}><AlignCenterHorizontal size={16} /></button>
-                {isText(block.type)
-                  ? <button type="button" className="underline" onClick={() => activate(block.id)}>Sửa chữ</button>
-                  : <button type="button" className="underline" onClick={() => activate(block.id)}>{block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>}
-                <button type="button" className={icon} aria-label="Nhân bản block" title="Nhân bản (Ctrl+D)" disabled={busy} onClick={() => duplicate(block)}><Copy size={16} /></button>
-                <button type="button" className={icon} aria-label="Xóa block" title="Xóa (Delete)" disabled={busy} onClick={() => removeBlock(block)}><Trash2 size={16} /></button>
-              </>
-            ) : slide && (
-              <>
-                {free ? (
-                  <button type="button" className="underline" onClick={() => commit(Object.fromEntries(slide.lesson_blocks.map((b) => [b.id, null])))}>Về bố cục tự động</button>
-                ) : (
-                  <label>Bố cục <select className="min-h-9 rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
-                    onChange={(e) => { const next = e.target.value, prev = slide.layout; history.push({ kind: 'layout', slide: slide.id, before: prev, after: next }); setLayout(slide.id, next) }}>
-                    {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
-                  </select></label>
-                )}
-                <button type="button" className="underline disabled:opacity-40" disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); history.clear(); drop(slide.lesson_blocks) })}>Xóa slide</button>
-                <span className="text-muted">Bấm hai lần để sửa, kéo để di chuyển.</span>
-              </>
-            )}
-          </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-surface/90 text-center">
           {(action.error ?? frames.error) && <p role="alert" className="px-3 py-1 text-sm">⚠ {(action.error ?? frames.error)!.message}</p>}
@@ -347,14 +320,63 @@ function BuilderPage({ id }: { id: string }) {
         </section>
 
         {slide && section && (themeOpen ? (
-          <aside aria-label="Giao diện" className="w-80 shrink-0 space-y-3 overflow-auto border-l border-line bg-surface p-3">
-            <button type="button" className="ml-auto flex items-center gap-1 text-sm underline" onClick={toggleTheme}><PanelRightClose size={16} />Thu gọn</button>
-            {themes.data ? <ThemePanel lessonId={id} lesson={data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />
-              : <p className="text-sm">{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>}
+          <aside aria-label="Bảng chỉnh sửa" className="flex w-80 shrink-0 flex-col border-l border-line bg-surface">
+            <div className="flex items-center gap-1 border-b border-line p-2 text-sm">
+              {PANEL_TABS.map(([value, name]) => (
+                <button key={value} type="button" aria-pressed={tab === value} className="min-h-9 flex-1 rounded-lg px-2 font-semibold aria-pressed:bg-brand-soft" onClick={() => setTab(value)}>{name}</button>
+              ))}
+              <button type="button" className={icon} aria-label="Thu gọn bảng chỉnh sửa" title="Thu gọn" onClick={() => showPanel(false)}><PanelRightClose size={16} /></button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3 text-sm">
+              {tab === 'block' ? (block ? (
+                <>
+                  <h2 className="font-semibold">{TOOLS[block.type][0]}</h2>
+                  <button type="button" className={wide} onClick={() => activate(block.id)}>{isText(block.type) ? 'Sửa chữ' : block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>
+                  {isText(block.type) && (
+                    <section className="space-y-2">
+                      <h3 className="text-muted">Định dạng</h3>
+                      <StyleBar key={block.id} saver={styleSaver(block)} onChange={(before, after) => recordStyle(block.id, before, after)} fallbackColor={theme.colors.text} />
+                    </section>
+                  )}
+                  <section className="space-y-2">
+                    <h3 className="text-muted">Vị trí</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" className={wide} onClick={() => center('x')}><AlignCenterVertical size={16} />Giữa ngang</button>
+                      <button type="button" className={wide} onClick={() => center('y')}><AlignCenterHorizontal size={16} />Giữa dọc</button>
+                      <button type="button" className={wide} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} />{free ? 'Ra sau' : 'Lên trên'}</button>
+                      <button type="button" className={wide} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} />{free ? 'Lên trước' : 'Xuống dưới'}</button>
+                    </div>
+                  </section>
+                  <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
+                    <button type="button" className={wide} title="Ctrl+D" disabled={busy} onClick={() => duplicate(block)}><Copy size={16} />Nhân bản</button>
+                    <button type="button" className={wide} title="Delete" disabled={busy} onClick={() => removeBlock(block)}><Trash2 size={16} />Xóa</button>
+                  </div>
+                </>
+              ) : <p className="text-muted">Bấm vào một block trên slide để chỉnh. Bấm hai lần để sửa nội dung, kéo để di chuyển.</p>) : (
+                <>
+                  {free ? (
+                    <button type="button" className={wide} onClick={() => commit(Object.fromEntries(slide.lesson_blocks.map((b) => [b.id, null])))}>Về bố cục tự động</button>
+                  ) : (
+                    <label className="block">Bố cục slide
+                      <select className="min-h-10 w-full rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
+                        onChange={(e) => { const next = e.target.value, prev = slide.layout; history.push({ kind: 'layout', slide: slide.id, before: prev, after: next }); setLayout(slide.id, next) }}>
+                        {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {themes.data ? <ThemePanel lessonId={id} lesson={data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />
+                    : <p>{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>}
+                  <button type="button" className={wide} disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); history.clear(); drop(slide.lesson_blocks) })}><Trash2 size={16} />Xóa slide</button>
+                </>
+              )}
+            </div>
           </aside>
         ) : (
-          <aside className="w-20 shrink-0 border-l border-line bg-surface p-1">
-            <button type="button" className={tool} aria-label="Mở bảng giao diện" onClick={toggleTheme}><Palette size={22} />Giao diện</button>
+          <aside className="w-20 shrink-0 space-y-1 border-l border-line bg-surface p-1">
+            {PANEL_TABS.map(([value, name]) => {
+              const Icon = value === 'block' ? SlidersHorizontal : Palette
+              return <button key={value} type="button" className={tool} aria-label={`Mở bảng ${name}`} onClick={() => { setTab(value); showPanel(true) }}><Icon size={22} />{name}</button>
+            })}
           </aside>
         ))}
         {/* Bảng của ảnh, video, hoạt động nổi cạnh thanh công cụ trái nên slide không bị đẩy */}
