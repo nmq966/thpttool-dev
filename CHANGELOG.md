@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 – Builder B3
+- Gõ trực tiếp trên slide: bấm hai lần (hoặc Enter) vào chữ, code; Esc để thoát.
+- Bảng ảnh, video, hoạt động nổi lên trên, không đẩy slide; theme chuyển sang cột phải.
+- Nhân bản block (Ctrl+D). Hoàn tác thêm được chữ, style, thêm block, bố cục.
+
 ## 0.8.0 – Builder B2
 - Kéo để di chuyển, kéo nút để đổi cỡ (góc của chữ phóng cả cỡ chữ); đường căn tự hít, giữ Alt để tắt.
 - Căn giữa ngang/dọc, phím mũi tên nhích (Shift nhích xa), Delete xóa, "Về bố cục tự động".

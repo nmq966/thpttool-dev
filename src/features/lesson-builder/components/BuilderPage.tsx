@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Gamepad2, Image, Music, Palette, Redo2, Trash2, Type, Undo2, Video } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, ArrowDown, ArrowLeft, ArrowUp, Code, Copy, Gamepad2, Image, Music, Palette, Redo2, Trash2, Type, Undo2, Video, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,6 @@ import { getLesson, insertRow, LAYOUTS, move, nextPosition, removeRow, updateRow
 import { parseFrame, type Frames } from '../utils/frame'
 import { History } from '../utils/history'
 import { useSavers } from '../utils/useSavers'
-import { BlockEditor } from './BlockEditor'
 import { Canvas, type CanvasHandle } from './Canvas'
 import { Filmstrip } from './Filmstrip'
 import { MediaBlockEditor } from './MediaBlockEditor'
@@ -62,6 +61,8 @@ function BuilderPage({ id }: { id: string }) {
   const [slideId, setSlideId] = useState<string>()
   const [blockId, setBlockId] = useState<string>()
   const [showTheme, setShowTheme] = useState(false)
+  const [editing, setEditing] = useState<{ id: string; before: string }>()
+  const [panelId, setPanelId] = useState<string>()
   const [overflow, setOverflow] = useState(false)
 
   const states = store.all().map((s) => s.status)
@@ -82,7 +83,7 @@ function BuilderPage({ id }: { id: string }) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
-  const select = useCallback((next: string) => { setBlockId(next); setShowTheme(false) }, [])
+  const select = useCallback((next: string) => { setBlockId(next); setShowTheme(false); setPanelId((open) => (open === next ? open : undefined)) }, [])
 
   if (!lesson.data) return (
     <main className="p-8">{lesson.isError ? <Card role="alert"><p className="mb-3">⚠ Không tải được bài: {lesson.error.message}</p><Button onClick={() => void lesson.refetch()}>Thử lại</Button></Card>
@@ -110,8 +111,6 @@ function BuilderPage({ id }: { id: string }) {
   const theme = resolveTheme(levels, themes.data ?? [])
   const drop = (blocks: Block[]) => blocks.forEach((b) => { store.drop(b.id); store.drop(`style:${b.id}`) })
 
-  const addBlock = (type: keyof typeof TOOLS) => run(async () =>
-    select(await insertRow('lesson_blocks', { slide_id: slide!.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide!.lesson_blocks) })))
   /** Hiện thay đổi ngay, lưu ngầm; lỗi thì trả lại như cũ */
   const optimistic = (change: (tree: LessonTree) => void, task: () => Promise<unknown>) => {
     void client.cancelQueries({ queryKey: key })
@@ -122,6 +121,10 @@ function BuilderPage({ id }: { id: string }) {
     run(task, { onError: () => client.setQueryData(key, before) })
   }
   const slideIn = (tree: LessonTree) => tree.lesson_sections.flatMap((s) => s.lesson_slides).find((s) => s.id === slide!.id)!
+  const setLayout = (slideKey: string, layout: string) => {
+    setSlideId(slideKey)
+    optimistic((tree) => { tree.lesson_sections.flatMap((x) => x.lesson_slides).find((x) => x.id === slideKey)!.layout = layout }, () => updateRow('lesson_slides', slideKey, { layout }))
+  }
   const moveBlock = (at: number, step: -1 | 1) => optimistic((tree) => swap(slideIn(tree).lesson_blocks, at, step), () => move('lesson_blocks', slide!.lesson_blocks, at, step))
   const moveSlide = (moved: string, target: Section, at: number) => {
     const ids = target.lesson_slides.map((s) => s.id)
@@ -161,21 +164,50 @@ function BuilderPage({ id }: { id: string }) {
     const f = all[block!.id]
     commit({ ...all, [block!.id]: axis === 'x' ? { ...f, x: (100 - f.w) / 2 } : { ...f, y: Math.max(0, (100 - f.h) / 2) } })
   }
+  const snapshot = (b: Block) => ({
+    slide_id: slide!.id, type: b.type, position: b.position, asset_id: b.asset_id, frame: parseFrame(b.frame),
+    content: isText(b.type) ? { text: store.get(b).text } : b.content,
+    style: isText(b.type) ? JSON.parse(styleSaver(b).text) : b.style ?? {},
+  })
+  type Row = Omit<ReturnType<typeof snapshot>, 'content' | 'style' | 'asset_id'> & { content: object; style?: unknown; asset_id?: string | null }
+  const remove = (blockKey: string) => run(async () => {
+    await removeRow('lesson_blocks', blockKey)
+    store.drop(blockKey)
+    store.drop(`style:${blockKey}`)
+  })
+  /** Thêm block và ghi lại để hoàn tác */
+  const create = (row: Row, after?: (newId: string) => void) => run(async () => {
+    let current = await insertRow('lesson_blocks', row)
+    history.push({
+      undo: () => { setBlockId(undefined); remove(current) },
+      redo: () => run(async () => {
+        const restored = await insertRow('lesson_blocks', row)
+        history.rename(current, restored)
+        current = restored
+        setSlideId(row.slide_id)
+        setBlockId(restored)
+      }),
+    })
+    select(current)
+    after?.(current)
+  })
+  const addBlock = (type: keyof typeof TOOLS) => create(
+    { slide_id: slide!.id, type, content: isText(type) ? { text: '' } : {}, position: nextPosition(slide!.lesson_blocks), frame: null },
+    (newId) => { if (isText(type)) setEditing({ id: newId, before: '' }); else setPanelId(newId) })
+  const duplicate = (target: Block) => {
+    const row = snapshot(target)
+    const f = row.frame
+    create({ ...row, position: nextPosition(slide!.lesson_blocks), frame: f && { ...f, x: Math.min(100 - f.w, f.x + 3), y: Math.min(95, f.y + 3) } })
+  }
   const removeBlock = (target: Block) => {
-    const at = slide!.id
-    const row = {
-      slide_id: at, type: target.type, position: target.position, asset_id: target.asset_id, frame: parseFrame(target.frame),
-      content: isText(target.type) ? { text: store.get(target).text } : target.content,
-      style: isText(target.type) ? JSON.parse(styleSaver(target).text) : target.style,
-    }
-    const remove = (blockKey: string) => run(async () => { await removeRow('lesson_blocks', blockKey); drop([{ ...target, id: blockKey }]) })
+    const row = snapshot(target)
     let current = history.resolve(target.id)
     history.push({
       undo: () => run(async () => {
         const restored = await insertRow('lesson_blocks', row)
         history.rename(current, restored)
         current = restored
-        setSlideId(at)
+        setSlideId(row.slide_id)
         setBlockId(restored)
       }),
       redo: () => remove(current),
@@ -183,19 +215,55 @@ function BuilderPage({ id }: { id: string }) {
     remove(current)
     setBlockId(undefined)
   }
+  /** Saver của block theo id hiện tại (block khôi phục có id mới) */
+  const blockNow = (blockKey: string) => blocksOf().find((b) => b.id === history.resolve(blockKey))
+  const recordText = (blockKey: string, before: string, after: string) => {
+    if (before === after) return
+    const at = slide!.id
+    const apply = (value: string) => () => { setSlideId(at); const b = blockNow(blockKey); if (b) store.get(b).change(value) }
+    history.push({ undo: apply(before), redo: apply(after) })
+  }
+  const recordStyle = (blockKey: string, before: string, after: string) => {
+    const at = slide!.id
+    const apply = (value: string) => () => { setSlideId(at); const b = blockNow(blockKey); if (b) styleSaver(b).change(value) }
+    history.push({ group: `style:${blockKey}`, undo: apply(before), redo: apply(after) })
+  }
+  /** Vào sửa: chữ, code gõ ngay trên slide; block khác mở bảng nổi */
+  const activate = (blockKey: string) => {
+    const target = blocksOf().find((b) => b.id === blockKey)
+    if (!target) return setEditing({ id: blockKey, before: '' })
+    if (isText(target.type)) setEditing({ id: blockKey, before: store.get(target).text })
+    else setPanelId(blockKey)
+  }
+  const doneEditing = () => {
+    const target = editing && blocksOf().find((b) => b.id === editing.id)
+    if (target) recordText(target.id, editing.before, store.get(target).text)
+    setEditing(undefined)
+  }
+  if (block && isText(block.type)) {
+    const saver = store.get(block)
+    queueMicrotask(() => saver.sync({ text: block.content.text ?? '', version: block.updated_at }))
+  }
+  const textEdit = block && editing?.id === block.id && isText(block.type)
+    ? { id: block.id, onChange: (value: string) => store.get(block).change(value), onDone: doneEditing } : undefined
   shortcuts.current = (e) => {
-    if ((e.target as HTMLElement).closest('input, textarea, select')) return
+    const target = e.target as HTMLElement
+    const typing = !!target.closest('textarea, input:not([type=color], [type=checkbox], [type=file])')
     const command = e.ctrlKey || e.metaKey
-    const letter = e.key.toLowerCase()
-    if (command && (letter === 'z' || letter === 'y')) {
-      e.preventDefault()
-      if (busy) return
-      if (letter === 'y' || e.shiftKey) history.redo()
-      else history.undo()
+    if (command) {
+      // e.code không đổi theo bộ gõ
+      if (e.code === 'KeyD') { e.preventDefault(); if (block && !busy) duplicate(block) }
+      else if ((e.code === 'KeyZ' || e.code === 'KeyY') && !typing) {
+        e.preventDefault()
+        if (busy) return
+        if (e.code === 'KeyY' || e.shiftKey) history.redo()
+        else history.undo()
+      }
       return
     }
-    if (command || !block) return
+    if (typing || target.closest('select') || !block) return
     if (e.key === 'Escape') return setBlockId(undefined)
+    if (e.key === 'Enter' && target === document.body) { e.preventDefault(); return activate(block.id) }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !busy) { e.preventDefault(); return removeBlock(block) }
     const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (!move) return
@@ -220,7 +288,7 @@ function BuilderPage({ id }: { id: string }) {
         <Link to={`/present/${id}?slide=${slide?.id ?? ''}`} className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-surface">Trình chiếu</Link>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <nav aria-label="Thêm vào slide" className="w-20 shrink-0 space-y-1 overflow-auto border-r border-line bg-surface p-1">
           {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((type) => {
             const [name, Icon] = TOOLS[type]
@@ -229,26 +297,20 @@ function BuilderPage({ id }: { id: string }) {
           <button type="button" className={cn(tool, showTheme && 'bg-brand-soft')} aria-pressed={showTheme} disabled={!slide} onClick={() => setShowTheme((v) => !v)}><Palette size={22} />Giao diện</button>
         </nav>
 
-        {slide && section && (showTheme || block) && (
-          <aside className="w-80 shrink-0 space-y-3 overflow-auto border-r border-line bg-surface p-3">
-            {showTheme ? (themes.data ? <ThemePanel lessonId={id} lesson={data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />
-              : <p className="text-sm">{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>)
-              : block && (isText(block.type) ? <BlockEditor key={block.id} block={block} store={store} />
-                : block.type === 'activity' ? <ActivityBlockEditor key={block.id} block={block} onSaved={refresh} />
-                : <MediaBlockEditor key={block.id} block={block} onSaved={refresh} />)}
-          </aside>
-        )}
-
         <section aria-label="Slide đang soạn" className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-14 flex-wrap items-center gap-3 border-b border-line px-3 py-2 text-sm">
+          <div className="flex h-14 shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-line px-3 text-sm">
             {block ? (
               <>
                 <strong>{TOOLS[block.type][0]}</strong>
-                {isText(block.type) && <div className="[&>div]:mb-0"><StyleBar key={block.id} saver={styleSaver(block)} fallbackColor={theme.colors.text} /></div>}
+                {isText(block.type) && <div className="[&>div]:mb-0 [&>div]:flex-nowrap"><StyleBar key={block.id} saver={styleSaver(block)} onChange={(before, after) => recordStyle(block.id, before, after)} fallbackColor={theme.colors.text} /></div>}
                 <button type="button" className={icon} aria-label={free ? 'Đưa ra sau' : 'Đưa block lên'} title={free ? 'Đưa ra sau' : 'Đưa lên'} disabled={busy || index === 0} onClick={() => moveBlock(index, -1)}><ArrowUp size={16} /></button>
                 <button type="button" className={icon} aria-label={free ? 'Đưa lên trước' : 'Đưa block xuống'} title={free ? 'Đưa lên trước' : 'Đưa xuống'} disabled={busy || index === slide.lesson_blocks.length - 1} onClick={() => moveBlock(index, 1)}><ArrowDown size={16} /></button>
                 <button type="button" className={icon} aria-label="Căn giữa theo chiều ngang" title="Căn giữa ngang" onClick={() => center('x')}><AlignCenterVertical size={16} /></button>
                 <button type="button" className={icon} aria-label="Căn giữa theo chiều dọc" title="Căn giữa dọc" onClick={() => center('y')}><AlignCenterHorizontal size={16} /></button>
+                {isText(block.type)
+                  ? <button type="button" className="underline" onClick={() => activate(block.id)}>Sửa chữ</button>
+                  : <button type="button" className="underline" onClick={() => activate(block.id)}>{block.type === 'activity' ? 'Chọn hoạt động' : 'Đổi nội dung'}</button>}
+                <button type="button" className={icon} aria-label="Nhân bản block" title="Nhân bản (Ctrl+D)" disabled={busy} onClick={() => duplicate(block)}><Copy size={16} /></button>
                 <button type="button" className={icon} aria-label="Xóa block" title="Xóa (Delete)" disabled={busy} onClick={() => removeBlock(block)}><Trash2 size={16} /></button>
               </>
             ) : slide && (
@@ -257,26 +319,46 @@ function BuilderPage({ id }: { id: string }) {
                   <button type="button" className="underline" onClick={() => commit(Object.fromEntries(slide.lesson_blocks.map((b) => [b.id, null])))}>Về bố cục tự động</button>
                 ) : (
                   <label>Bố cục <select className="min-h-9 rounded-lg border border-line bg-bg px-2" value={slide.layout} disabled={busy}
-                    onChange={(e) => { const layout = e.target.value; optimistic((tree) => { slideIn(tree).layout = layout }, () => updateRow('lesson_slides', slide.id, { layout })) }}>
+                    onChange={(e) => { const next = e.target.value, prev = slide.layout; history.push({ undo: () => setLayout(slide.id, prev), redo: () => setLayout(slide.id, next) }); setLayout(slide.id, next) }}>
                     {Object.entries(LAYOUTS).map(([v, l]) => <option key={v} value={v}>{l.label}</option>)}
                   </select></label>
                 )}
                 <button type="button" className="underline disabled:opacity-40" disabled={busy} onClick={() => window.confirm('Xóa slide này?') && run(async () => { await removeRow('lesson_slides', slide.id); history.clear(); drop(slide.lesson_blocks) })}>Xóa slide</button>
-                <span className="text-muted">Bấm để sửa, kéo để di chuyển.</span>
+                <span className="text-muted">Bấm hai lần để sửa, kéo để di chuyển.</span>
               </>
             )}
           </div>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-surface/90 text-center">
           {(action.error ?? frames.error) && <p role="alert" className="px-3 py-1 text-sm">⚠ {(action.error ?? frames.error)!.message}</p>}
           {overflow && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung dài quá khung slide. Nên tách sang slide mới.</p>}
+          {block && isText(block.type) && [store.get(block).status, styleSaver(block).status].includes('conflict') && <p role="alert" className="px-3 py-1 text-sm">⚠ Nội dung đã được sửa ở nơi khác. Chép lại phần vừa gõ rồi tải lại trang.</p>}
+          </div>
           {/* Bấm vùng trống ngoài slide để bỏ chọn */}
           <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4 [container-type:size]" onClick={(e) => e.target === e.currentTarget && setBlockId(undefined)}>
             {slide && section ? (
-              <Canvas key={slide.id} ref={canvas} onCommit={commit} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
+              <Canvas key={slide.id} ref={canvas} onCommit={commit} edit={textEdit} onActivate={activate} onClear={() => setBlockId(undefined)} className="w-[min(100cqw,calc(100cqh*16/9))]" layout={slide.layout} theme={theme} onOverflow={setOverflow}
                 selectedId={block?.id} onSelect={select}
                 blocks={slide.lesson_blocks.map((b) => (isText(b.type) ? { ...b, content: { text: store.get(b).text }, style: JSON.parse(styleSaver(b).text) } : b))} />
             ) : <p className="text-muted">Thêm section rồi thêm slide ở dải bên dưới.</p>}
           </div>
+          </div>
         </section>
+
+        {slide && section && showTheme && (
+          <aside className="w-80 shrink-0 space-y-3 overflow-auto border-l border-line bg-surface p-3">
+            {themes.data ? <ThemePanel lessonId={id} lesson={data} section={section} slide={slide} themes={themes.data} store={store} busy={busy} run={run} />
+              : <p className="text-sm">{themes.isError ? `⚠ Không tải được theme: ${themes.error.message}` : 'Đang tải…'}</p>}
+          </aside>
+        )}
+        {/* Bảng của ảnh, video, hoạt động nổi lên trên nên slide không bị đẩy */}
+        {block && !isText(block.type) && panelId === block.id && !showTheme && (
+          <aside className="absolute inset-y-0 right-0 z-10 w-80 space-y-3 overflow-auto border-l border-line bg-surface p-3 shadow-xl">
+            <button type="button" className={cn(icon, 'ml-auto')} aria-label="Đóng bảng" onClick={() => setPanelId(undefined)}><X size={16} /></button>
+            {block.type === 'activity' ? <ActivityBlockEditor key={block.id} block={block} onSaved={refresh} />
+              : <MediaBlockEditor key={block.id} block={block} onSaved={refresh} />}
+          </aside>
+        )}
       </div>
 
       <Filmstrip lesson={data} themes={themes.data ?? []} currentId={slide?.id} busy={busy} onSelect={(next) => { setSlideId(next); setBlockId(undefined) }} onDrop={moveSlide}

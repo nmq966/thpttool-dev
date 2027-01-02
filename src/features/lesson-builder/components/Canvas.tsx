@@ -5,7 +5,7 @@ import type { Block } from '../services/builder'
 import { BASE_FONT, drag, parseFrame, type Frame, type Frames, type Handle } from '../utils/frame'
 
 export interface CanvasHandle { measure: () => Record<string, Frame> }
-interface Gesture { id: string; handle: Handle; x: number; y: number; frames: Record<string, Frame>; width: number; height: number; moved: boolean }
+interface Gesture { id: string; handle: Handle; x: number; y: number; frames: Record<string, Frame>; width: number; height: number; moved: boolean; again: boolean }
 
 const HANDLES: Record<Handle, string> = {
   move: '', e: 'top-1/2 -right-1.5 h-6 w-3 -translate-y-1/2 cursor-ew-resize', w: 'top-1/2 -left-1.5 h-6 w-3 -translate-y-1/2 cursor-ew-resize',
@@ -15,7 +15,7 @@ const HANDLES: Record<Handle, string> = {
 const isMedia = (b?: Block) => b?.type === 'image' || b?.type === 'video'
 
 /** Slide đang soạn: kéo để di chuyển, kéo nút để đổi cỡ, tự hít vào đường căn (giữ Alt để tắt). */
-export function Canvas({ ref, className, onCommit, ...slide }: Omit<ComponentProps<typeof SlideRenderer>, 'ref'> & { ref?: Ref<CanvasHandle>; onCommit: (frames: Frames) => void }) {
+export function Canvas({ ref, className, onCommit, onActivate, onClear, ...slide }: Omit<ComponentProps<typeof SlideRenderer>, 'ref'> & { ref?: Ref<CanvasHandle>; onCommit: (frames: Frames) => void; onActivate: (id: string) => void; onClear: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture>(undefined)
   const [draft, setDraft] = useState<Record<string, Frame>>()
@@ -73,12 +73,16 @@ export function Canvas({ ref, className, onCommit, ...slide }: Omit<ComponentPro
 
   const down = (e: PointerEvent) => {
     const target = e.target as HTMLElement
+    if (target.closest('textarea')) return
     const handle = target.dataset.handle as Handle | undefined
     const id = handle ? slide.selectedId : target.closest<HTMLElement>('[data-block]')?.dataset.block
-    if (!id || e.button !== 0) return
+    if (e.button !== 0) return
     e.preventDefault()
+    // preventDefault giữ nguyên focus cũ, phải tự bỏ để phím tắt và việc lưu chữ hoạt động
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    if (!id) return onClear()
     const el = stage()
-    gesture.current = { id, handle: handle ?? 'move', x: e.clientX, y: e.clientY, frames: measure(), width: el.clientWidth, height: el.clientHeight, moved: false }
+    gesture.current = { id, handle: handle ?? 'move', x: e.clientX, y: e.clientY, frames: measure(), width: el.clientWidth, height: el.clientHeight, moved: false, again: !handle && id === slide.selectedId }
     root.current!.setPointerCapture(e.pointerId)
     slide.onSelect?.(id)
   }
@@ -97,8 +101,13 @@ export function Canvas({ ref, className, onCommit, ...slide }: Omit<ComponentPro
     setGuides(result.guides)
   }
   const up = () => {
-    if (gesture.current?.moved && draft) onCommit(draft)
-    else setDraft(undefined)
+    const g = gesture.current
+    if (g?.moved && draft) onCommit(draft)
+    else {
+      setDraft(undefined)
+      // Bấm lần nữa vào block đang chọn thì vào sửa
+      if (g && !g.moved && g.again) onActivate(g.id)
+    }
     gesture.current = undefined
     setGuides({})
   }

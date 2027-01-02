@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { LAYOUTS, type Block } from '@/features/lesson-builder/services/builder'
+import { InlineText, type TextEdit } from '@/features/lesson-builder/components/InlineText'
 import { MediaView } from '@/features/lesson-builder/components/MediaView'
 import { cn } from '@/lib/utils/cn'
 import { BASE_FONT, DEFAULT_FRAME, parseFrame } from '@/features/lesson-builder/utils/frame'
@@ -9,7 +10,8 @@ import { groupVisual } from '../utils/group'
 import { FONTS, frameCss, type Theme } from '../utils/theme'
 
 /** Dùng chung cho soạn bài, xem trước và trình chiếu. Chữ tự thu nhỏ khi nội dung dài. */
-export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onSelect, selectedId, thumbnail, className, onClick, onOverflow }: {
+export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onSelect, selectedId, thumbnail, className, onClick, onOverflow, edit }: {
+  edit?: TextEdit
   theme: Theme; layout: string; blocks: Block[]; bare?: boolean; onSelect?: (id: string) => void; selectedId?: string; thumbnail?: boolean; onStart?: (block: Block) => void; plain?: boolean; className?: string; onClick?: () => void; onOverflow?: (overflow: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -50,11 +52,14 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
   }, [signature, onOverflow]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đang soạn: bấm để chọn; block rỗng có chữ gợi ý để bấm được
-  const mark = (b: Block) => ({ ...(!free && { 'data-block': b.id }), ...(onSelect && {
+  const mark = (b: Block) => ({ ...(!free && { 'data-block': b.id }), ...(onSelect && edit?.id !== b.id && {
     onClick: () => onSelect(b.id), 'data-selected': b.id === selectedId, role: 'button', tabIndex: 0,
     onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && onSelect(b.id),
   }) })
-  const empty = onSelect ? 'Bấm để nhập nội dung' : ''
+  const empty = onSelect ? 'Bấm hai lần để nhập nội dung' : ''
+  const text = (b: Block) => edit?.id === b.id
+    ? <InlineText value={b.content.text ?? ''} code={b.type === 'code'} onChange={edit.onChange} onDone={edit.onDone} />
+    : b.content.text || empty
   const renderBlock = (b: Block) => b.type === 'activity' ? (
     // Không hiện câu hỏi và đáp án trên slide
     <div key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 rounded-lg border-2 border-dashed p-[1em] text-center" style={{ borderColor: theme.colors.accent }}>
@@ -69,8 +74,8 @@ export function SlideRenderer({ theme, layout, blocks, bare, plain, onStart, onS
                 </div>
               ) : b.type === 'code'
             ? <pre key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 whitespace-pre-wrap break-words rounded-lg border-l-4 bg-[#0d1020] p-[0.8em] text-left text-[#eef0ff]"
-                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code], ...styleCss(b.style, 0.85) }}>{b.content.text || empty}</pre>
-            : <p key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 whitespace-pre-wrap break-words" style={styleCss(b.style)}>{b.content.text || empty}</p>
+                style={{ borderColor: theme.colors.accent, fontFamily: FONTS[theme.typography.code], ...styleCss(b.style, 0.85) }}>{text(b)}</pre>
+            : <p key={b.id} {...mark(b)} className="block-item min-w-0 shrink-0 whitespace-pre-wrap break-words" style={styleCss(b.style)}>{text(b)}</p>
 
   const place = (b: Block) => {
     const f = parseFrame(b.frame) ?? DEFAULT_FRAME

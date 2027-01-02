@@ -5,9 +5,14 @@ import type { Saver } from '../utils/saver'
 
 const btn = 'min-h-9 min-w-9 rounded-lg border border-line px-2 text-sm'
 
-export function StyleBar({ saver, fallbackColor }: { saver: Saver; fallbackColor: string }) {
+export function StyleBar({ saver, fallbackColor, onChange }: { saver: Saver; fallbackColor: string; onChange: (before: string, after: string) => void }) {
   const style = parseStyle(JSON.parse(saver.text))
-  const set = (patch: BlockStyle) => saver.change(stable(parseStyle({ ...style, ...patch })))
+  const save = (next: string) => {
+    if (next === saver.text) return
+    onChange(saver.text, next)
+    saver.change(next)
+  }
+  const set = (patch: BlockStyle) => save(stable(parseStyle({ ...style, ...patch })))
   return (
     <div role="group" aria-label="Định dạng block" className="mb-2 flex flex-wrap items-center gap-2">
       <button type="button" className={cn(btn, 'font-bold', style.bold && 'bg-brand-soft')} aria-label="Đậm" aria-pressed={!!style.bold} onClick={() => set({ bold: !style.bold })}>B</button>
@@ -19,7 +24,7 @@ export function StyleBar({ saver, fallbackColor }: { saver: Saver; fallbackColor
       <select className={cn(btn, 'bg-bg')} aria-label="Căn lề" value={style.align ?? ''} onChange={(e) => set({ align: (e.target.value || undefined) as BlockStyle['align'] })}>
         <option value="">Theo theme</option><option value="left">Trái</option><option value="center">Giữa</option><option value="right">Phải</option>
       </select>
-      <button type="button" className="text-sm underline disabled:opacity-40" disabled={Object.keys(style).length === 0} onClick={() => saver.change('{}')}>Về theo theme</button>
+      <button type="button" className="text-sm underline disabled:opacity-40" disabled={Object.keys(style).length === 0} onClick={() => save('{}')}>Về theo theme</button>
       {saver.status === 'conflict' && <p role="alert" className="w-full text-sm">⚠ Định dạng đã được sửa ở nơi khác. Hãy tải lại trang.</p>}
     </div>
   )
