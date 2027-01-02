@@ -26,22 +26,27 @@ describe('frame', () => {
 })
 
 describe('history', () => {
-  it('hoàn tác, làm lại và gộp các lần nhích liên tiếp', () => {
-    let value = 2
-    const history = new History(() => 1000)
-    const set = (v: number) => () => { value = v }
-    history.push({ undo: set(0), redo: set(1), group: 'a' })
-    history.push({ undo: set(1), redo: set(2), group: 'a' })
-    history.undo()
-    expect(value).toBe(0)
-    expect(history.canUndo).toBe(false)
-    history.redo()
-    expect(value).toBe(2)
+  const memory = () => {
+    const data = new Map<string, string>()
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v) } }
+  }
+  const text = (before: string, after: string) => ({ kind: 'text' as const, slide: 's', block: 'a', before, after, group: 'g' })
+  it('gộp các bước liên tiếp và còn nguyên sau khi tải lại', () => {
+    const store = memory()
+    const first = new History('k', () => 1000, () => store)
+    first.push(text('0', '1'))
+    first.push(text('1', '2'))
+    first.rename('a', 'b')
+    first.rename('b', 'c')
+    const again = new History('k', () => 5000, () => store)
+    expect(again.resolve('a')).toBe('c')
+    expect(again.undo()).toMatchObject({ before: '0', after: '2' })
+    expect(again.canUndo).toBe(false)
+    expect(again.redo()).toMatchObject({ after: '2' })
   })
-  it('đi theo id mới', () => {
-    const history = new History()
-    history.rename('a', 'b')
-    history.rename('b', 'c')
-    expect(history.resolve('a')).toBe('c')
+  it('bỏ qua dữ liệu hỏng', () => {
+    const store = memory()
+    store.setItem('k', '{oops')
+    expect(new History('k', Date.now, () => store).canUndo).toBe(false)
   })
 })

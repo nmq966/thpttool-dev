@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+- Hoàn tác còn lại sau khi tải lại trang (lưu trong trình duyệt, theo từng bài).
+- Bảng ảnh, video, hoạt động nằm bên trái, thu gọn được; thêm mục "Gần đây".
+- Bảng giao diện cố định bên phải, thu gọn/mở rộng và nhớ trạng thái.
+
 ## 0.9.0 – Builder B3
 - Gõ trực tiếp trên slide: bấm hai lần (hoặc Enter) vào chữ, code; Esc để thoát.
 - Bảng ảnh, video, hoạt động nổi lên trên, không đẩy slide; theme chuyển sang cột phải.
